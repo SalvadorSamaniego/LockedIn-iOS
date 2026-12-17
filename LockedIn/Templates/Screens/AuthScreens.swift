@@ -91,7 +91,8 @@ struct WelcomeScreen: View {
                     switch vm.step {
                     case 0: purposeStep
                     case 1: axesStep
-                    case 2: communitiesStep
+                    case 2: evaluationStep
+                    case 3: communitiesStep
                     default: wakeStep
                     }
                 }
@@ -115,7 +116,7 @@ struct WelcomeScreen: View {
 
     private var ctaLabel: String {
         if vm.saving { return "Guardando…" }
-        if vm.step == 2 && !vm.picked.isEmpty { return "Unirme y continuar (\(vm.picked.count))" }
+        if vm.step == 3 && !vm.picked.isEmpty { return "Unirme y continuar (\(vm.picked.count))" }
         if vm.step < WelcomeHandler.steps.count - 1 { return "Continuar" }
         return "Empezar"
     }
@@ -181,6 +182,14 @@ struct WelcomeScreen: View {
                 }
             }
             Text("\(vm.focus.count)/\(WelcomeHandler.maxFocus) elegidos").font(.system(size: 13, weight: .semibold)).foregroundStyle(C.muted).frame(maxWidth: .infinity)
+        }
+    }
+
+    private var evaluationStep: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            intro("Tu punto de partida", "¿Cómo estás hoy en cada área?",
+                  "Del 1 al 10, sin pensarlo mucho. Es tu punto de partida: en un mes podrás ver cuánto cambiaste.")
+            AssessmentSliders(values: $vm.evaluation)
         }
     }
 

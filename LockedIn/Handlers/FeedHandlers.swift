@@ -5,6 +5,13 @@ enum FeedMode: String, CaseIterable { case inicio = "Inicio", siguiendo = "Sigui
 
 struct DailyChallenge { let title: String; let detail: String }
 
+/// El reto del día sale del eje más bajo entre los que la persona eligió enfocar.
+func dailyAxisFor(_ profile: UserProfile?) -> Axis {
+    let focus = Axis.allCases.filter { profile?.ejesFoco.contains($0.label) == true }
+    let pool = focus.isEmpty ? Axis.allCases : focus
+    return pool.min { (profile?.pct($0) ?? 0) < (profile?.pct($1) ?? 0) } ?? .mental
+}
+
 let dailyChallenges: [Axis: DailyChallenge] = [
     .fisico: DailyChallenge(title: "Activa tu cuerpo", detail: "Haz 20 minutos de movimiento hoy."),
     .mental: DailyChallenge(title: "Entrena tu enfoque", detail: "Reserva 25 minutos sin distracciones."),
@@ -80,11 +87,7 @@ final class HomeHandler: PostsHandler {
     }
 
     /// El reto del día sale del eje más bajo entre los que la persona eligió enfocar.
-    func dailyAxis(_ profile: UserProfile?) -> Axis {
-        let focus = Axis.allCases.filter { profile?.ejesFoco.contains($0.label) == true }
-        let pool = focus.isEmpty ? Axis.allCases : focus
-        return pool.min { (profile?.pct($0) ?? 0) < (profile?.pct($1) ?? 0) } ?? .mental
-    }
+    func dailyAxis(_ profile: UserProfile?) -> Axis { dailyAxisFor(profile) }
 
     func completeDaily() {
         let session = Session.shared

@@ -7,21 +7,57 @@ import FirebaseFirestore
 enum Reminders {
     private static let id = "lockedin-recordatorio-diario"
 
+    static let category = "RETO_DIA"
+    static let doneAction = "RETO_HECHO"
+
     struct Content: Equatable { let title: String; let body: String }
 
-    /// Texto según la racha y los retos pendientes al momento de programarlo.
-    static func content(racha: Int, pending: [String]) -> Content {
-        let challenge = pending.first
-        if racha >= 2 {
-            return Content(
-                title: "No rompas tu racha de \(racha) días 🔥",
-                body: challenge.map { "Te falta tu check-in de \($0). Dos minutos y listo." } ?? "Registra un avance hoy y sigue sumando."
-            )
-        }
+    /// Reto del día al programar el aviso: el botón "Hecho" lo cumple sin abrir la app.
+    struct Daily: Equatable { let axis: Axis; let title: String }
+
+    /// Texto según la racha, el reto del día y los retos pendientes al momento de programarlo.
+    static func content(racha: Int, pending: [String], dailyTitle: String) -> Content {
+        let extra = pending.first.map { " Y no olvides tu check-in de \($0)." } ?? ""
         return Content(
-            title: "Tu yo de mañana te lo va a agradecer",
-            body: challenge.map { "¿Ya hiciste tu check-in de \($0)?" } ?? "Un avance pequeño hoy. Abre Locked In y regístralo."
+            title: racha >= 2 ? "No rompas tu racha de \(racha) días 🔥" : "Tu yo de mañana te lo va a agradecer",
+            body: "Reto del día: \(dailyTitle). Si ya lo hiciste, márcalo aquí mismo.\(extra)"
         )
+    }
+
+    /// Botón "Hecho ✓" en el aviso (se registra al arrancar la app).
+    static func registerActions() {
+        let done = UNNotificationAction(identifier: doneAction, title: "Hecho ✓", options: [])
+        let category = UNNotificationCategory(identifier: Self.category, actions: [done], intentIdentifiers: [], options: [])
+        UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
+
+    /// Cumple el reto del día desde el botón y avisa con una confirmación.
+    static func completeFromNotification(userInfo: [AnyHashable: Any]) async {
+        let axis = Axis.of(userInfo["eje"] as? String)
+        let title: String
+        let body: String
+        if let uid = Db.auth.currentUser?.uid {
+            do {
+                let data = try await Db.user(uid).getDocument().fields
+                if data.str("retoDelDia") != dayKey() {
+                    let reto = userInfo["reto"] as? String ?? axis.label
+                    try await Users.recordAxisProgress(uid: uid, axis: axis, description: "Reto del día: \(reto)", dailyChallenge: true)
+                }
+                let racha = try await Db.user(uid).getDocument().fields.int("racha")
+                title = "Reto del día cumplido ✓"
+                body = "+5 puntos en \(axis.label). Racha de \(racha) \(racha == 1 ? "día" : "días") 🔥"
+            } catch {
+                title = "No se pudo registrar"
+                body = "Abre Locked In y márcalo desde Inicio."
+            }
+        } else {
+            title = "Inicia sesión en Locked In"
+            body = "Abre la app para registrar tu reto del día."
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "lockedin-reto-hecho", content: content, trigger: nil))
     }
 
     /// Pide permiso (solo al activarlo en Ajustes). Devuelve si se concedió.
@@ -36,7 +72,7 @@ enum Reminders {
     }
 
     /// Programa (o cancela) el aviso diario. Nunca pide permiso: si no lo hay, no programa nada.
-    static func sync(settings: ReminderSettings?, content: Content) async {
+    static func sync(settings: ReminderSettings?, content: Content, daily: Daily) async {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
         guard let settings, settings.activo else { return }
@@ -47,6 +83,8 @@ enum Reminders {
         body.title = content.title
         body.body = content.body
         body.sound = .default
+        body.categoryIdentifier = category
+        body.userInfo = ["eje": daily.axis.label, "reto": daily.title]
         var when = DateComponents()
         when.hour = settings.hora
         when.minute = settings.minuto
@@ -87,10 +125,12 @@ final class ReminderSync: ObservableObject {
     private func refresh() {
         let profile = Session.shared.profile
         let settings = profile?.recordatorio
-        let content = Reminders.content(racha: effectiveStreak(profile), pending: pending)
-        let key = "\(String(describing: settings))|\(content.title)|\(content.body)"
+        let axis = dailyAxisFor(profile)
+        let daily = Reminders.Daily(axis: axis, title: dailyChallenges[axis]?.title ?? axis.label)
+        let content = Reminders.content(racha: effectiveStreak(profile), pending: pending, dailyTitle: daily.title)
+        let key = "\(String(describing: settings))|\(content.title)|\(content.body)|\(axis.label)"
         guard key != lastKey else { return }
         lastKey = key
-        Task { await Reminders.sync(settings: settings, content: content) }
+        Task { await Reminders.sync(settings: settings, content: content, daily: daily) }
     }
 }

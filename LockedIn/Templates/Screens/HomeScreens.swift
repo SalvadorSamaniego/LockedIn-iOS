@@ -36,9 +36,16 @@ struct HomeScreen: View {
     @ObservedObject var favorites = QuoteFavorites.shared
     @State private var sharing: DailyQuote?
     @State private var savedOpen = false
+    @StateObject var insights = InsightsHandler()
+    @ObservedObject var focus = FocusTimer.shared
+    @State private var streakOpen = false
+    @State private var clock = Date()
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let profile = session.profile
+        let paused = rachaEnPausa(profile)
+        let forgotten = insights.forgotten(profile)
         let axis = vm.dailyAxis(profile)
         let daily = dailyChallenges[axis]!
         let done = profile?.retoDelDia == dayKey()
@@ -52,10 +59,14 @@ struct HomeScreen: View {
                 LockedInLogo(size: 30)
                 Text("Locked In").font(.display(20)).foregroundStyle(C.text).padding(.leading, 6)
                 Spacer()
-                Label("\(racha)", systemImage: "flame.fill")
-                    .font(.system(size: 13, weight: .bold)).foregroundStyle(C.text)
-                    .labelStyle(StreakLabelStyle())
-                    .padding(.horizontal, 10).frame(height: 30).background(C.surface2, in: Capsule())
+                Button { streakOpen = true } label: {
+                    Label("\(racha)", systemImage: paused ? "snowflake" : "flame.fill")
+                        .font(.system(size: 13, weight: .bold)).foregroundStyle(C.text)
+                        .labelStyle(StreakLabelStyle(tint: paused ? C.navyText : nil))
+                        .padding(.horizontal, 10).frame(height: 30).background(C.surface2, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Racha de \(racha) días" + (paused ? ", en pausa" : ""))
                 Button { router.push(.notificaciones) } label: {
                     Image(systemName: "heart").font(.system(size: 22)).foregroundStyle(C.text).frame(width: 44, height: 44)
                         .overlay(alignment: .topTrailing) {
@@ -93,7 +104,7 @@ struct HomeScreen: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Reto del día · \(axis.label)").eyebrow()
                                 Text(daily.title).font(.system(size: 15, weight: .bold)).foregroundStyle(C.text)
-                                Text(done ? "Cumplido. +5% en este eje y tu racha sigue viva." : daily.detail).font(.system(size: 13)).foregroundStyle(C.muted)
+                                Text(done ? "Cumplido. +5 puntos y tu racha sigue viva." : daily.detail).font(.system(size: 13)).foregroundStyle(C.muted)
                             }
                             Spacer()
                             Button(action: vm.completeDaily) {
@@ -107,6 +118,23 @@ struct HomeScreen: View {
                         }
                         .card(background: done ? C.accentDeep : C.surface, border: done ? C.accent : C.line, padding: 14)
                         .padding(.horizontal, 14)
+
+                        if let forgotten {
+                            ForgottenAxisCard(
+                                forgotten: forgotten,
+                                creating: insights.creatingChallenge,
+                                onStart: { insights.startForgottenChallenge(forgotten) { router.retos() } },
+                                onDismiss: { withAnimation { insights.dismissForgotten() } }
+                            )
+                            .padding(.horizontal, 14)
+                            .transition(.opacity)
+                        }
+                        if insights.summaryPending {
+                            WeeklySummaryTeaser(summary: insights.lastWeek) { router.push(.resumen) }
+                                .padding(.horizontal, 14)
+                        }
+                        FocusTeaser(running: focus.session.map { formatClock($0.remaining(clock)) }) { router.push(.enfoque) }
+                            .padding(.horizontal, 14)
 
                         VStack(alignment: .leading, spacing: 14) {
                             SectionTitle(title: "Mis 6 ejes") {
@@ -184,13 +212,28 @@ struct HomeScreen: View {
             })
             .presentationDetents([.medium, .large])
         }
-        .onAppear { vm.start(); favorites.load(uid: session.uid) }
+        .sheet(isPresented: $streakOpen) {
+            ShareCardScreen(
+                title: "Mi racha en Locked In",
+                text: "Llevo \(racha) \(racha == 1 ? "día" : "días") de racha en Locked In 🔥 Nivel \(levelFor(profile?.puntos ?? 0).name). Seis ejes. Un propósito."
+            ) {
+                StreakShareCard(
+                    name: profile?.nombre.isEmpty == false ? profile!.nombre : (session.actor?.name ?? "Yo"),
+                    racha: racha,
+                    level: levelFor(profile?.puntos ?? 0).name,
+                    percents: Dictionary(uniqueKeysWithValues: Axis.allCases.map { ($0, profile?.pct($0) ?? 0) })
+                )
+            }
+        }
+        .onReceive(tick) { date in if focus.session?.paused == false { clock = date } }
+        .onAppear { vm.start(); favorites.load(uid: session.uid); insights.start(uid: session.uid) }
         .onChange(of: session.following) { vm.updateFriends($0) }
-        .onChange(of: session.uid) { favorites.load(uid: $0) }
+        .onChange(of: session.uid) { favorites.load(uid: $0); insights.start(uid: $0) }
     }
 }
 
-/// Frase del día: cambia cada día y toca un eje distinto cada día de la semana.
+/// Frase del día: la misma todo el día; cambia al día siguiente. Tarjeta editorial con el color
+/// del eje que toca hoy, comilla grande de fondo y la semana de ejes abajo.
 struct QuoteCard: View {
     let quote: DailyQuote
     let saved: Bool
@@ -199,41 +242,68 @@ struct QuoteCard: View {
     let onShare: () -> Void
     let onOpenSaved: () -> Void
 
+    private var weekday: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.dateFormat = "EEEE"
+        return f.string(from: Date()).capitalized
+    }
+
+    /// 0 = lunes … 6 = domingo
+    private var todayIndex: Int { (Calendar.current.component(.weekday, from: Date()) + 5) % 7 }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Frase de hoy · \(quote.category.label)", systemImage: quote.category.symbol).eyebrow(quote.category.color)
-                Spacer()
+        let tint = quote.category.color
+        let shape = RoundedRectangle(cornerRadius: R.post, style: .continuous)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Label(quote.category.label.uppercased(), systemImage: quote.category.symbol)
+                    .font(.system(size: 11, weight: .bold)).tracking(1.2).foregroundStyle(tint)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(tint.opacity(0.16), in: Capsule())
+                Text("Frase de hoy · \(weekday)").font(.system(size: 12, weight: .semibold)).foregroundStyle(C.muted)
+            }
+            Text(quote.text).font(.display(23, .semibold)).foregroundStyle(C.text).fixedSize(horizontal: false, vertical: true)
+            if !quote.author.isEmpty {
+                HStack(spacing: 8) {
+                    Rectangle().fill(tint).frame(width: 18, height: 2)
+                    Text(quote.author).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
+                }
+            }
+            HStack(spacing: 5) {
+                // La semana de ejes: cada día toca uno; el de hoy resaltado.
+                ForEach(Array(QuoteCategory.allCases.enumerated()), id: \.offset) { index, c in
+                    Circle().fill(index == todayIndex ? c.color : c.color.opacity(0.35))
+                        .frame(width: index == todayIndex ? 10 : 6, height: index == todayIndex ? 10 : 6)
+                }
                 if savedCount > 0 {
                     Button("Guardadas (\(savedCount))", action: onOpenSaved)
-                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(C.muted)
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(C.accentText).padding(.leading, 6)
                 }
+                Spacer()
+                action(saved ? "bookmark.fill" : "bookmark", saved ? "Quitar de guardadas" : "Guardar", saved ? tint : C.text, onSave)
+                action("square.and.arrow.up", "Compartir", C.text, onShare)
             }
-            Text(quote.text).font(.system(size: 17, weight: .semibold)).foregroundStyle(C.text)
-            if !quote.author.isEmpty {
-                Text("— \(quote.author)").font(.system(size: 12)).foregroundStyle(C.muted)
-            }
-            HStack(spacing: 8) {
-                Button(action: onSave) {
-                    Label(saved ? "Guardada" : "Guardar", systemImage: saved ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(saved ? C.accentText : C.text)
-                        .padding(.horizontal, 12).frame(height: 34)
-                        .background(saved ? C.accentDeep : C.surface2, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                Button(action: onShare) {
-                    Label("Compartir", systemImage: "square.and.arrow.up")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(C.text)
-                        .padding(.horizontal, 12).frame(height: 34)
-                        .background(C.surface2, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.top, 4)
         }
-        .card()
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .topTrailing) {
+            Text("\u{201C}").font(.display(120)).foregroundStyle(tint.opacity(0.18)).padding(.trailing, 14).offset(y: -30)
+                .accessibilityHidden(true)
+        }
+        .background(LinearGradient(colors: [tint.opacity(0.22), C.surface, C.surface], startPoint: .top, endPoint: .bottom), in: shape)
+        .clipShape(shape)
+        .overlay(shape.stroke(tint.opacity(0.35)))
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: saved)
+    }
+
+    private func action(_ symbol: String, _ label: String, _ color: Color, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(color)
+                .frame(width: 40, height: 40).background(C.surface2, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -279,9 +349,12 @@ struct SavedQuotesSheet: View {
 
 /// Ícono de llama naranja con el número de la racha.
 struct StreakLabelStyle: LabelStyle {
+    /// Color del ícono; por defecto la llama naranja (azul si la racha está congelada).
+    var tint: Color? = nil
+
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 4) {
-            configuration.icon.foregroundStyle(C.flame)
+            configuration.icon.foregroundStyle(tint ?? C.flame)
             configuration.title
         }
     }
@@ -319,10 +392,15 @@ struct PostDetailScreen: View {
                         ForEach(comments) { comment in
                             HStack(alignment: .top, spacing: 12) {
                                 Button { router.user(comment.authorUid) } label: { Avatar(name: comment.authorName, url: comment.authorPhotoURL, size: 32) }
-                                VStack(alignment: .leading, spacing: 3) {
-                                    (Text(comment.authorName).fontWeight(.semibold) + Text(" ") + Text(comment.text))
-                                        .font(.system(size: 14)).foregroundStyle(C.text)
-                                    Text(timeAgo(comment.createdAt)).font(.system(size: 12)).foregroundStyle(C.faint)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Button { router.user(comment.authorUid) } label: {
+                                            Text(comment.authorName).font(.system(size: 14, weight: .semibold)).foregroundStyle(C.text).lineLimit(1)
+                                        }
+                                        .buttonStyle(.plain)
+                                        Text(timeAgo(comment.createdAt)).font(.system(size: 12)).foregroundStyle(C.faint)
+                                    }
+                                    Text(comment.text).font(.system(size: 14)).foregroundStyle(C.text)
                                 }
                                 Spacer()
                                 Button { moderation.openCommentMenu(comment, postId: vm.postId) { vm.deleteComment(comment.id) } } label: {

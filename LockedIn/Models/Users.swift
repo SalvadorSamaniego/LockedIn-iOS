@@ -29,8 +29,99 @@ struct UserProfile: StreakFields, Equatable {
     var bienvenidaCompletada: Bool?
     var recordatorio: ReminderSettings?
     var comodinSemana: String
+    /// Racha congelada (viaje, enfermedad). Solo en el perfil privado.
+    var pausa: StreakPause? = nil
+    /// Mes (YYYY-MM) de la última pausa: una por mes.
+    var pausaMes: String = ""
+    var autoevaluacion: SelfAssessments? = nil
+    var enfoque = FocusStats(sesiones: 0, minutos: 0)
+    var createdAt: Date? = nil
+    /// Hábitos diarios que la persona se puso en cada eje (llave `Axis.key`).
+    var habitos: [String: [Habit]] = [:]
+    /// Qué hábitos palomeó y en qué día; si no es hoy, todo cuenta como pendiente.
+    var habitosHoy = HabitDay(fecha: "", hechos: [:])
 
-    func pct(_ axis: Axis) -> Int { ejes[axis.key] ?? 0 }
+    func habits(_ axis: Axis) -> [Habit] { habitos[axis.key] ?? [] }
+
+    /// IDs palomeados hoy en el eje (solo de hábitos que siguen existiendo).
+    func doneToday(_ axis: Axis) -> Set<String> {
+        guard habitosHoy.fecha == dayKey() else { return [] }
+        let ids = Set(habits(axis).map(\.id))
+        return Set(habitosHoy.hechos[axis.key] ?? []).intersection(ids)
+    }
+
+    /// % del eje hoy: hábitos cumplidos / hábitos del eje.
+    func pct(_ axis: Axis) -> Int {
+        let total = habits(axis).count
+        return total == 0 ? 0 : doneToday(axis).count * 100 / total
+    }
+
+    /// Puede pausar si no hay una pausa en curso o por venir y no la usó este mes.
+    var puedePausar: Bool { pausaMes != monthKey() && (pausa == nil || pausa!.hasta < dayKey()) }
+}
+
+/// Hábito diario de un eje (lo escribe la persona).
+struct Habit: Equatable, Identifiable {
+    let id: String
+    let texto: String
+    var fields: Fields { ["id": id, "texto": texto] }
+}
+
+/// Hábitos palomeados en `fecha` por eje.
+struct HabitDay: Equatable {
+    let fecha: String
+    let hechos: [String: [String]]
+}
+
+/// Máximo de hábitos por eje.
+let maxHabits = 8
+
+private func mapHabits(_ d: Fields) -> [String: [Habit]] {
+    let raw = d.map("habitos")
+    return Dictionary(uniqueKeysWithValues: Axis.allCases.map { axis in
+        (axis.key, ((raw[axis.key] as? [Any]) ?? []).compactMap { item -> Habit? in
+            guard let m = item as? Fields, let id = m["id"] as? String else { return nil }
+            return Habit(id: id, texto: m.str("texto"))
+        })
+    })
+}
+
+private func mapHabitDay(_ d: Fields) -> HabitDay {
+    let raw = d.map("habitosHoy")
+    let hechos = raw.map("hechos")
+    return HabitDay(fecha: raw.str("fecha"), hechos: Dictionary(uniqueKeysWithValues: Axis.allCases.map { ($0.key, hechos.strings($0.key)) }))
+}
+
+/// "Del 1 al 10, ¿cómo estás en cada área?" — valores por `Axis.key`.
+struct SelfAssessment: Equatable {
+    let fecha: String
+    let valores: [String: Int]
+    func value(_ axis: Axis) -> Int { valores[axis.key] ?? 0 }
+
+    init?(_ value: Any?) {
+        guard let map = value as? Fields, let raw = map["valores"] as? Fields else { return nil }
+        fecha = map.str("fecha")
+        valores = raw.compactMapValues { ($0 as? NSNumber)?.intValue }
+    }
+}
+
+/// La primera evaluación (al registrarse) y la más reciente, para ver cuánto cambiaste.
+struct SelfAssessments: Equatable {
+    let inicial: SelfAssessment
+    let actual: SelfAssessment
+
+    init?(_ d: Fields) {
+        let raw = d.map("autoevaluacion")
+        guard let first = SelfAssessment(raw["inicial"]) else { return nil }
+        inicial = first
+        actual = SelfAssessment(raw["actual"]) ?? first
+    }
+}
+
+/// Totales de las sesiones de enfoque terminadas.
+struct FocusStats: Equatable {
+    var sesiones: Int
+    var minutos: Int
 }
 
 /// `profiles/{uid}`: copia pública del perfil (nunca el email).
@@ -52,9 +143,14 @@ struct PublicProfile: StreakFields, Identifiable {
     func pct(_ axis: Axis) -> Int { ejes[axis.key] ?? 0 }
 }
 
+/// % por eje del perfil público: solo cuenta si es de hoy (los hábitos se reinician cada día).
 private func mapAxes(_ d: Fields) -> [String: Int] {
     let ejes = d.map("ejes")
-    return Dictionary(uniqueKeysWithValues: Axis.allCases.map { ($0.key, ejes.map($0.key).int("pct")) })
+    let today = dayKey()
+    return Dictionary(uniqueKeysWithValues: Axis.allCases.map { axis in
+        let entry = ejes.map(axis.key)
+        return (axis.key, entry.str("fecha") == today ? entry.int("pct") : 0)
+    })
 }
 
 func mapUserProfile(_ d: Fields) -> UserProfile {
@@ -75,7 +171,14 @@ func mapUserProfile(_ d: Fields) -> UserProfile {
         ejesFoco: d.strings("ejesFoco"),
         bienvenidaCompletada: d["bienvenidaCompletada"] as? Bool,
         recordatorio: reminder.map { ReminderSettings(activo: $0.bool("activo"), hora: $0.int("hora", 20), minuto: $0.int("minuto")) },
-        comodinSemana: d.str("comodinSemana")
+        comodinSemana: d.str("comodinSemana"),
+        pausa: StreakPause(d["pausa"]),
+        pausaMes: d.str("pausaMes"),
+        autoevaluacion: SelfAssessments(d),
+        enfoque: FocusStats(sesiones: d.map("enfoque").int("sesiones"), minutos: d.map("enfoque").int("minutos")),
+        createdAt: d.date("createdAt"),
+        habitos: mapHabits(d),
+        habitosHoy: mapHabitDay(d)
     )
 }
 
@@ -96,7 +199,7 @@ func publicProfileData(_ p: UserProfile) -> Fields {
         "rachaMax": p.rachaMax,
         "ultimoDiaActivo": p.ultimoDiaActivo,
         "puntos": p.puntos,
-        "ejes": Dictionary(uniqueKeysWithValues: Axis.allCases.map { ($0.key, ["pct": p.pct($0)]) }),
+        "ejes": Dictionary(uniqueKeysWithValues: Axis.allCases.map { ($0.key, ["pct": p.pct($0), "fecha": dayKey()] as Fields) }),
         "bio": p.bio,
         "proposito": p.proposito,
         "photoURL": p.photoURL,
@@ -115,6 +218,15 @@ struct OnboardingAnswers {
     var proposito: String
     var ejesFoco: [Axis]
     var comunidades: [String]
+    /// Autoevaluación del 1 al 10; vacía si la omitió.
+    var evaluacion: [Axis: Int] = [:]
+}
+
+private func assessmentData(_ values: [Axis: Int]) -> Fields {
+    [
+        "fecha": dayKey(),
+        "valores": Dictionary(uniqueKeysWithValues: Axis.allCases.map { ($0.key, min(max(values[$0] ?? 5, 1), 10)) }),
+    ]
 }
 
 /// Escrituras sobre el perfil propio (antes vivían en AuthContext).
@@ -138,35 +250,28 @@ enum Users {
         try await Db.profiles().document(uid).setData(publicProfileData(profile))
     }
 
-    /// +5% en el eje (máx. 100), racha del día y +5 puntos si subió. Devuelve el nuevo %.
-    @discardableResult
-    static func recordAxisProgress(uid: String, axis: Axis, description: String, dailyChallenge: Bool = false) async throws -> Int {
+    /// Registra actividad en un eje (reto del día, check-in de reto, sesión de enfoque): racha del día,
+    /// +5 puntos y una entrada en el historial. El % del eje ya no cambia: sale de los hábitos de hoy.
+    static func recordAxisProgress(uid: String, axis: Axis, description: String, dailyChallenge: Bool = false) async throws {
         let userRef = Db.user(uid)
         let entryRef = Db.userCol(uid, "axisEntries").document()
         let rewardRef = Db.userCol(uid, "pointEvents").document("axis-\(entryRef.documentID)")
-        return try await Db.transaction { tx -> Int in
+        _ = try await Db.transaction { tx -> Bool in
             let snap = try tx.getDocument(userRef)
-            let reward = try tx.getDocument(rewardRef)
             guard snap.exists, let data = snap.data() else { throw AppError("No encontramos el perfil de usuario.") }
-            let current = data.map("ejes").map(axis.key).int("pct")
-            let next = min(current + 5, 100)
-            let earns = next > current && !reward.exists
-
-            var update: Fields = ["ejes.\(axis.key).pct": next]
+            var update: Fields = [:]
             nextStreak(StreakData(data)).forEach { update[$0.key] = $0.value }
             if dailyChallenge { update["retoDelDia"] = dayKey() }
-            if earns { update["puntos"] = data.int("puntos") + 5 }
+            update["puntos"] = data.int("puntos") + 5
             tx.updateData(update, forDocument: userRef)
-            if earns {
-                tx.setData(["puntos": 5, "motivo": "registrar-avance", "createdAt": FieldValue.serverTimestamp()], forDocument: rewardRef)
-            }
+            tx.setData(["puntos": 5, "motivo": "registrar-avance", "createdAt": FieldValue.serverTimestamp()], forDocument: rewardRef)
             tx.setData([
                 "eje": axis.label,
                 "descripcion": description.trimmingCharacters(in: .whitespacesAndNewlines),
-                "incremento": next - current,
+                "incremento": 0,
                 "createdAt": FieldValue.serverTimestamp(),
             ], forDocument: entryRef)
-            return next
+            return true
         }
     }
 
@@ -243,7 +348,97 @@ enum Users {
         let purpose = String(answers.proposito.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
         if !purpose.isEmpty { fields["proposito"] = purpose }
         if !answers.comunidades.isEmpty { fields["comunidades"] = FieldValue.arrayUnion(answers.comunidades) }
+        if !answers.evaluacion.isEmpty {
+            let assessment = assessmentData(answers.evaluacion)
+            fields["autoevaluacion"] = ["inicial": assessment, "actual": assessment]
+        }
         try await Db.user(uid).updateData(fields)
+    }
+
+    /// Guarda una autoevaluación. La primera también es la inicial; las siguientes solo cambian la "actual".
+    static func saveSelfAssessment(uid: String, values: [Axis: Int], profile: UserProfile?) async throws {
+        let assessment = assessmentData(values)
+        var fields: Fields = ["autoevaluacion.actual": assessment]
+        if profile?.autoevaluacion == nil { fields["autoevaluacion.inicial"] = assessment }
+        try await Db.user(uid).updateData(fields)
+    }
+
+    // MARK: Hábitos diarios
+
+    static func addHabit(uid: String, axis: Axis, text: String, current: [Habit]) async throws {
+        let clean = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        guard !clean.isEmpty else { throw AppError("Escribe el hábito.") }
+        guard current.count < maxHabits else { throw AppError("Puedes tener hasta \(maxHabits) hábitos por eje.") }
+        let next = current + [Habit(id: String(UUID().uuidString.prefix(8)).lowercased(), texto: clean)]
+        try await Db.user(uid).updateData(["habitos.\(axis.key)": next.map(\.fields)])
+    }
+
+    static func removeHabit(uid: String, axis: Axis, id: String, current: [Habit]) async throws {
+        try await Db.user(uid).updateData(["habitos.\(axis.key)": current.filter { $0.id != id }.map(\.fields)])
+    }
+
+    /// Palomea (o despalomea) un hábito de hoy y guarda el % del eje. Palomear cuenta como actividad:
+    /// suma a la racha, queda en el historial del eje y da +5 puntos una sola vez por hábito y día.
+    static func toggleHabit(uid: String, axis: Axis, habit: Habit, done: Bool) async throws {
+        let userRef = Db.user(uid)
+        let today = dayKey()
+        let entryRef = Db.userCol(uid, "axisEntries").document()
+        let rewardRef = Db.userCol(uid, "pointEvents").document("habit-\(today)-\(habit.id)")
+        _ = try await Db.transaction { tx -> Bool in
+            let snap = try tx.getDocument(userRef)
+            let reward = try tx.getDocument(rewardRef)
+            guard snap.exists, let data = snap.data() else { throw AppError("No encontramos el perfil de usuario.") }
+            let profile = mapUserProfile(data)
+            let day = profile.habitosHoy.fecha == today ? profile.habitosHoy : HabitDay(fecha: today, hechos: [:])
+            let ids = Set(profile.habits(axis).map(\.id))
+            let before = Set(day.hechos[axis.key] ?? []).intersection(ids)
+            let after = done ? before.union([habit.id]) : before.subtracting([habit.id])
+            var hechos: [String: [String]] = [:]
+            for a in Axis.allCases { hechos[a.key] = a == axis ? Array(after) : (day.hechos[a.key] ?? []) }
+            let pct = ids.isEmpty ? 0 : after.count * 100 / ids.count
+            var update: Fields = [
+                "habitosHoy": ["fecha": today, "hechos": hechos] as Fields,
+                "ejes.\(axis.key)": ["pct": pct, "fecha": today] as Fields,
+            ]
+            let newlyDone = done && !before.contains(habit.id)
+            let firstTime = newlyDone && !reward.exists
+            if newlyDone { nextStreak(StreakData(data)).forEach { update[$0.key] = $0.value } }
+            if firstTime { update["puntos"] = data.int("puntos") + 5 }
+            tx.updateData(update, forDocument: userRef)
+            if firstTime {
+                tx.setData(["puntos": 5, "motivo": "habito", "createdAt": FieldValue.serverTimestamp()], forDocument: rewardRef)
+                tx.setData(["eje": axis.label, "descripcion": "Hábito: \(habit.texto)", "incremento": 0, "createdAt": FieldValue.serverTimestamp()], forDocument: entryRef)
+            }
+            return true
+        }
+    }
+
+    /// Congela la racha `days` días. Empieza hoy, o mañana si hoy ya registró algo.
+    static func pauseStreak(uid: String, profile: UserProfile, days: Int) async throws {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let start = profile.ultimoDiaActivo == dayKey() ? cal.date(byAdding: .day, value: 1, to: today)! : today
+        let end = cal.date(byAdding: .day, value: min(max(days, 1), maxPauseDays) - 1, to: start)!
+        try await Db.user(uid).updateData([
+            "pausa": ["desde": dayKey(start), "hasta": dayKey(end)],
+            "pausaMes": monthKey(),
+        ])
+    }
+
+    /// Termina la pausa hoy: si aún no empezaba, se borra (la del mes ya cuenta como usada).
+    static func resumeStreak(uid: String, pausa: StreakPause) async throws {
+        let value: Any = pausa.desde >= dayKey() ? FieldValue.delete() : ["desde": pausa.desde, "hasta": yesterdayKey()]
+        try await Db.user(uid).updateData(["pausa": value])
+    }
+
+    /// Sesión de enfoque terminada: racha, +10 puntos en total (5 del registro + 5 de la sesión) y totales.
+    static func completeFocusSession(uid: String, axis: Axis, minutes: Int, sessionId: String) async throws {
+        try await recordAxisProgress(uid: uid, axis: axis, description: "Sesión de enfoque · \(minutes) min")
+        try await awardPoints(uid: uid, rewardId: "focus-\(sessionId)", points: 5, reason: "sesion-enfoque")
+        try await Db.user(uid).updateData([
+            "enfoque.sesiones": FieldValue.increment(Int64(1)),
+            "enfoque.minutos": FieldValue.increment(Int64(minutes)),
+        ])
     }
 
     static func updateReminder(uid: String, settings: ReminderSettings) async throws {

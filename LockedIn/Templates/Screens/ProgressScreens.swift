@@ -354,6 +354,8 @@ private struct AxesTab: View {
                 .frame(maxWidth: .infinity).card(padding: 18)
                 ForEach(Axis.allCases) { axis in
                     let pct = profile?.pct(axis) ?? 0
+                    let total = profile?.habits(axis).count ?? 0
+                    let done = profile?.doneToday(axis).count ?? 0
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             Image(systemName: axis.symbol).font(.system(size: 22)).foregroundStyle(axis.color)
@@ -366,9 +368,12 @@ private struct AxesTab: View {
                             Text("\(pct)%").font(.display(30)).foregroundStyle(axis.color)
                         }
                         ProgressBar(percent: pct, color: axis.color)
-                        Text(axis.desc).font(.system(size: 14)).foregroundStyle(C.muted)
-                        Button { vm.open(axis) } label: { Label("Registrar avance", systemImage: "plus") }
-                            .buttonStyle(.pill(.secondary, height: 44))
+                        Text(total == 0 ? axis.desc : "\(done) de \(total) hábitos cumplidos hoy")
+                            .font(.system(size: 14)).foregroundStyle(total == 0 ? C.muted : C.text)
+                        Button { vm.open(axis) } label: {
+                            Label(total == 0 ? "Crear mis hábitos" : "Registrar avance", systemImage: total == 0 ? "plus" : "checklist")
+                        }
+                        .buttonStyle(.pill(.secondary, height: 44))
                     }
                     .card(padding: 16)
                 }
@@ -378,28 +383,78 @@ private struct AxesTab: View {
     }
 }
 
+/// Checklist de hábitos del eje: se palomea cada día y de ahí sale el %.
 private struct AxisProgressSheet: View {
+    @EnvironmentObject var session: Session
     @ObservedObject var vm: AxesHandler
     let axis: Axis
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Registro de avance · \(axis.label)").eyebrow()
-                Text("¿Qué hiciste hoy?").font(.display(24)).foregroundStyle(C.text)
+        let habits = session.profile?.habits(axis) ?? []
+        let doneIds = session.profile?.doneToday(axis) ?? []
+        let pct = session.profile?.pct(axis) ?? 0
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Hábitos de hoy · \(axis.label)").eyebrow()
+                    Text(habits.isEmpty ? "Crea tus hábitos" : "¿Qué cumpliste hoy?").font(.display(24)).foregroundStyle(C.text)
+                }
+                if habits.isEmpty {
+                    Text("Escribe lo que quieres cumplir cada día en \(axis.label). Tu % del eje es lo que palomees hoy y se reinicia cada día.")
+                        .font(.system(size: 13)).foregroundStyle(C.muted)
+                    FieldLabel(text: "Ideas para empezar")
+                    FlowLayout {
+                        ForEach(habitIdeas[axis] ?? [], id: \.self) { idea in
+                            Chip(label: idea, symbol: "plus", selected: false) { vm.add(idea) }.disabled(vm.busy != nil)
+                        }
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        ProgressBar(percent: pct, color: axis.color, height: 8)
+                        Text("\(pct)%").font(.display(22)).foregroundStyle(axis.color)
+                    }
+                    VStack(spacing: 8) {
+                        ForEach(habits) { habit in
+                            let done = doneIds.contains(habit.id)
+                            Button { vm.toggle(habit, done: !done) } label: {
+                                HStack(spacing: 12) {
+                                    if vm.busy == habit.id { ProgressView().tint(C.accentText).frame(width: 24, height: 24) }
+                                    else { CheckCircle(on: done) }
+                                    Text(habit.texto).font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(done ? C.accentText : C.text).strikethrough(done)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    if vm.editing {
+                                        Button { vm.remove(habit) } label: {
+                                            Image(systemName: "xmark.circle.fill").font(.system(size: 20)).foregroundStyle(C.danger)
+                                        }
+                                        .accessibilityLabel("Quitar \(habit.texto)")
+                                    }
+                                }
+                                .card(R.tile, background: done ? C.accentDeep : C.surface, border: done ? C.accent : C.line, padding: 14)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(vm.editing || vm.busy != nil)
+                            .accessibilityValue(done ? "Cumplido" : "Pendiente")
+                            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: done)
+                        }
+                    }
+                    Button(vm.editing ? "Terminar de editar" : "Editar hábitos") { vm.editing.toggle() }
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(C.accentText)
+                }
+                if habits.count < maxHabits && (habits.isEmpty || vm.editing || habits.count < 3) {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        FieldBox(label: "Nuevo hábito", text: $vm.newHabit, placeholder: "Ej. \(habitIdeas[axis]?.first ?? "")", limit: 60)
+                        Button(vm.busy == "nuevo" ? "…" : "Agregar") { vm.add() }
+                            .buttonStyle(.pill(height: 48, full: false))
+                            .disabled(vm.newHabit.trimmingCharacters(in: .whitespaces).isEmpty || vm.busy != nil)
+                    }
+                }
+                Text("Cada hábito cumplido suma 5 puntos y mantiene tu racha. Mañana empiezas de cero.")
+                    .font(.system(size: 13)).foregroundStyle(C.muted)
+                Button("Listo") { vm.selected = nil }.buttonStyle(.pill(.secondary, height: 46))
             }
-            FieldBox(label: "", text: $vm.description, placeholder: "Describe el paso que diste...", multiline: true, minHeight: 120)
-                .accessibilityLabel("Describe tu avance")
-            Text("Cada registro suma 5 puntos, hasta un máximo de 100%.").font(.system(size: 13)).foregroundStyle(C.muted)
-            Button(action: vm.save) {
-                if vm.saving { ProgressView().tint(.white) } else { Text("Guardar avance") }
-            }
-            .buttonStyle(.pill(height: 50))
-            .disabled(vm.saving)
-            Button("Cancelar") { vm.selected = nil }.buttonStyle(.pill(.ghost, height: 44))
-            Spacer(minLength: 0)
+            .padding(.horizontal, 18).padding(.top, 24).padding(.bottom, 24)
         }
-        .padding(.horizontal, 18).padding(.top, 24)
         .background(C.sheet)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

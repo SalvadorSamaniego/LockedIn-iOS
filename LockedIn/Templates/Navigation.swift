@@ -14,6 +14,8 @@ enum Route: Hashable {
     case comunidad(String)
     case notificaciones
     case ajustes
+    case enfoque
+    case resumen
 }
 
 struct PublishRequest: Identifiable {
@@ -84,6 +86,11 @@ final class Router: ObservableObject {
         select(.avances)
     }
 
+    func retos() {
+        progress = .retos
+        select(.avances)
+    }
+
     /// Enlace lockedin://reto/{id}
     func open(url: URL) {
         guard url.scheme == "lockedin", url.host == "reto", let id = url.pathComponents.dropFirst().first else { return }
@@ -102,21 +109,28 @@ struct RouteDestination: View {
         case .comunidad(let id): CommunityFeedScreen(communityId: id)
         case .notificaciones: NotificationsScreen()
         case .ajustes: SettingsScreen()
+        case .enfoque: FocusScreen()
+        case .resumen: WeeklySummaryScreen()
         }
     }
 }
 
-/// Dock flotante: la pestaña activa se expande con su nombre; Crear es el candado LiN al centro.
+/// Dock flotante: pestañas de ancho fijo (la activa se resalta) y Crear, el candado LiN, fijo al centro.
 struct FloatingDock: View {
     @EnvironmentObject var router: Router
     @EnvironmentObject var session: Session
 
     var body: some View {
-        HStack {
-            item(.inicio, "house", "Inicio")
-            Spacer(minLength: 0)
-            item(.explorar, "magnifyingglass", "Explorar")
-            Spacer(minLength: 0)
+        // El candado LiN siempre queda al centro: cada lado ocupa la misma mitad y las pestañas tienen ancho fijo.
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                item(.inicio, "house", "Inicio")
+                Spacer(minLength: 0)
+                item(.explorar, "magnifyingglass", "Explorar")
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
             Button { router.createOpen = true } label: {
                 LockedInLogo(size: 40)
                     .frame(width: 58, height: 58)
@@ -125,10 +139,14 @@ struct FloatingDock: View {
             }
             .offset(y: -18)
             .accessibilityLabel("Crear")
-            Spacer(minLength: 0)
-            item(.avances, "chart.bar", "Avances")
-            Spacer(minLength: 0)
-            profileItem
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                item(.avances, "chart.bar", "Avances")
+                Spacer(minLength: 0)
+                profileItem
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 10)
         .frame(height: 60)
@@ -141,32 +159,25 @@ struct FloatingDock: View {
     private func item(_ tab: Tab, _ symbol: String, _ label: String) -> some View {
         let on = router.tab == tab
         return Button { router.select(tab) } label: {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 19, weight: on ? .semibold : .regular))
-                if on { Text(label).font(.system(size: 13, weight: .bold)) }
-            }
-            .foregroundStyle(on ? C.accentText : C.muted)
-            .padding(.horizontal, on ? 14 : 0)
-            .frame(minWidth: 44, minHeight: 44)
-            .background(on ? C.accentDeep : .clear, in: Capsule())
+            Image(systemName: symbol).font(.system(size: 19, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? C.accentText : C.muted)
+                .frame(width: 56, height: 44)
+                .background(on ? C.accentDeep : .clear, in: Capsule())
         }
         .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var profileItem: some View {
         let on = router.tab == .perfil
         return Button { router.select(.perfil) } label: {
-            HStack(spacing: 6) {
-                Avatar(name: session.profile?.nombre ?? "", url: session.profile?.photoURL ?? "", size: 22)
-                    .overlay(Circle().stroke(on ? C.accentText : .clear, lineWidth: 2).padding(-2))
-                if on { Text("Perfil").font(.system(size: 13, weight: .bold)) }
-            }
-            .foregroundStyle(C.accentText)
-            .padding(.horizontal, on ? 14 : 0)
-            .frame(minWidth: 44, minHeight: 44)
-            .background(on ? C.accentDeep : .clear, in: Capsule())
+            Avatar(name: session.profile?.nombre ?? "", url: session.profile?.photoURL ?? "", size: 22)
+                .overlay(Circle().stroke(on ? C.accentText : .clear, lineWidth: 2).padding(-2))
+                .frame(width: 56, height: 44)
+                .background(on ? C.accentDeep : .clear, in: Capsule())
         }
         .accessibilityLabel("Perfil")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

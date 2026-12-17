@@ -50,7 +50,7 @@ final class LoginHandler: ObservableObject {
 @MainActor
 final class WelcomeHandler: ObservableObject {
     static let maxFocus = 3
-    static let steps = ["Propósito", "Ejes", "Comunidades", "Despertar"]
+    static let steps = ["Propósito", "Ejes", "Evaluación", "Comunidades", "Despertar"]
     static let wakeTimes: [(Int, Int)] = [(5, 0), (5, 30), (6, 0), (6, 30), (7, 0), (7, 30), (8, 0), (8, 30), (9, 0), (10, 0)]
     static let ideas = [
         "Ser la mejor versión de mí para mi familia.",
@@ -65,6 +65,8 @@ final class WelcomeHandler: ObservableObject {
     @Published private(set) var picked: [String] = []
     @Published private(set) var saving = false
     @Published var wake: MorningSettings?
+    /// "Del 1 al 10, ¿cómo estás en cada área?" (arranca en 5).
+    @Published var evaluation: [Axis: Int] = Dictionary(uniqueKeysWithValues: Axis.allCases.map { ($0, 5) })
     private var touched = false
 
     init() {
@@ -114,7 +116,7 @@ final class WelcomeHandler: ObservableObject {
         saving = true
         // Sin hora elegida (u Omitir): la frase llega a las 7:00 a. m.
         MorningQuote.save(skip ? .default : (wake ?? .default))
-        let answers = skip ? OnboardingAnswers(proposito: "", ejesFoco: [], comunidades: []) : OnboardingAnswers(proposito: proposito, ejesFoco: focus, comunidades: picked)
+        let answers = skip ? OnboardingAnswers(proposito: "", ejesFoco: [], comunidades: []) : OnboardingAnswers(proposito: proposito, ejesFoco: focus, comunidades: picked, evaluacion: evaluation)
         Task {
             _ = await Reminders.requestPermission()
             await MorningQuote.sync()
@@ -146,12 +148,14 @@ enum ProfileTab: String, CaseIterable { case logros = "Logros", retos = "Retos",
 @MainActor
 final class ProfileHandler: ObservableObject {
     @Published private(set) var posts: [ProfileItem] = []
+    /// Mis publicaciones completas para la cuadrícula del perfil (la más reciente primero).
+    @Published private(set) var gridPosts: [FeedPost] = []
     @Published private(set) var goals: [ProfileItem] = []
     @Published private(set) var goalsDone = 0
     @Published private(set) var challenges: [ProfileItem] = []
     @Published private(set) var challengesDone = 0
     @Published private(set) var followers = 0
-    @Published var tab: ProfileTab = .logros
+    @Published var tab: ProfileTab = .retos
     @Published private var postDays: [Int: Int] = [:]
     @Published private var axisDays: [Int: Int] = [:]
     private let listeners = Listeners()
@@ -169,6 +173,7 @@ final class ProfileHandler: ObservableObject {
         listeners.watch(Posts.byAuthor(uid)) { [weak self] snap, _ in
             let docs = snap?.documents ?? []
             self?.postDays = Self.dayCounts(docs)
+            self?.gridPosts = docs.map(postFrom).sorted { $0.createdAt > $1.createdAt }
             self?.posts = docs.map { ($0.documentID, $0.data(with: .estimate)) }
                 .sorted { ($0.1.date("createdAt") ?? Date()) > ($1.1.date("createdAt") ?? Date()) }
                 .map { id, d in

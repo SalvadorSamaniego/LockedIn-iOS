@@ -135,10 +135,40 @@ func weekKey(_ date: Date = Date()) -> String {
     return dayKey(cal.date(byAdding: .day, value: -back, to: date)!)
 }
 
+/// Mes actual como YYYY-MM (una pausa de racha por mes).
+func monthKey(_ date: Date = Date()) -> String { String(dayKey(date).prefix(7)) }
+
+/// Racha congelada del día `desde` al día `hasta` (ambos incluidos).
+struct StreakPause: Equatable {
+    let desde: String
+    let hasta: String
+    func covers(_ date: Date) -> Bool {
+        let key = dayKey(date)
+        return key >= desde && key <= hasta
+    }
+
+    init(desde: String, hasta: String) { self.desde = desde; self.hasta = hasta }
+
+    init?(_ value: Any?) {
+        guard let map = value as? Fields, let desde = map["desde"] as? String, let hasta = map["hasta"] as? String else { return nil }
+        self.desde = desde
+        self.hasta = hasta
+    }
+}
+
+/// Máximo de días por pausa; una pausa por mes.
+let maxPauseDays = 7
+
 protocol StreakFields {
     var racha: Int { get }
     var ultimoDiaActivo: String { get }
     var comodinSemana: String { get }
+    /// Solo el perfil privado la conoce; el público siempre es nil.
+    var pausa: StreakPause? { get }
+}
+
+extension StreakFields {
+    var pausa: StreakPause? { nil }
 }
 
 struct StreakData: StreakFields {
@@ -146,37 +176,61 @@ struct StreakData: StreakFields {
     var rachaMax: Int
     var ultimoDiaActivo: String
     var comodinSemana: String
+    var pausa: StreakPause?
 
     init(_ data: Fields) {
         racha = data.int("racha")
         rachaMax = data.int("rachaMax")
         ultimoDiaActivo = data.str("ultimoDiaActivo")
         comodinSemana = data.str("comodinSemana")
+        pausa = StreakPause(data["pausa"])
     }
 }
 
 func comodinDisponible(_ p: StreakFields?) -> Bool { p?.comodinSemana != weekKey() }
 
-/// La racha se salva con el comodín: faltó exactamente ayer y queda comodín esta semana.
-func rachaEnRiesgo(_ p: StreakFields?) -> Bool {
-    (p?.racha ?? 0) > 0 && p?.ultimoDiaActivo == daysAgoKey(2) && comodinDisponible(p)
+/// true si hoy cae dentro de la pausa.
+func rachaEnPausa(_ p: StreakFields?) -> Bool { p?.pausa?.covers(Date()) == true }
+
+private func parseDay(_ key: String) -> Date? { key.isEmpty ? nil : dayFormatter.date(from: key) }
+
+/// Días sin actividad entre el último día activo y hoy (sin contar ninguno de los dos),
+/// descontando los días en pausa. Se detiene en 2: más de un día perdido ya rompe la racha.
+private func missedDays(_ p: StreakFields?) -> Int {
+    guard let p, let last = parseDay(p.ultimoDiaActivo) else { return Int.max }
+    let cal = Calendar.current
+    let today = cal.startOfDay(for: Date())
+    var day = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: last))!
+    var missed = 0
+    while day < today && missed < 2 {
+        if p.pausa?.covers(day) != true { missed += 1 }
+        day = cal.date(byAdding: .day, value: 1, to: day)!
+    }
+    return missed
 }
 
-/// Racha visible: si el último día activo fue antes de ayer, la racha ya se rompió.
+/// La racha se salva con el comodín: faltó exactamente un día y queda comodín esta semana.
+func rachaEnRiesgo(_ p: StreakFields?) -> Bool {
+    (p?.racha ?? 0) > 0 && p?.ultimoDiaActivo != dayKey() && missedDays(p) == 1 && comodinDisponible(p)
+}
+
+/// Racha visible: se rompe si faltó más de un día (o uno sin comodín), sin contar los días en pausa.
 func effectiveStreak(_ p: StreakFields?) -> Int {
     guard let p, !p.ultimoDiaActivo.isEmpty else { return 0 }
-    if p.ultimoDiaActivo == dayKey() || p.ultimoDiaActivo == yesterdayKey() || rachaEnRiesgo(p) { return p.racha }
+    if p.ultimoDiaActivo == dayKey() || missedDays(p) == 0 || rachaEnRiesgo(p) { return p.racha }
     return 0
 }
 
-/// Racha después de una actividad hoy. Si faltó solo ayer, gasta el comodín de la semana.
+/// Racha después de una actividad hoy. Si faltó un día, gasta el comodín de la semana.
 func nextStreak(_ d: StreakData) -> Fields {
     let today = dayKey()
     var comodin: String?
     let racha: Int
     if d.ultimoDiaActivo == today {
         racha = max(d.racha, 1)
-    } else if d.ultimoDiaActivo == yesterdayKey() {
+    } else if d.ultimoDiaActivo.isEmpty {
+        racha = 1
+    } else if missedDays(d) == 0 {
         racha = d.racha + 1
     } else if rachaEnRiesgo(d) {
         comodin = weekKey()

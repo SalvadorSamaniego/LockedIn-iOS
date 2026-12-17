@@ -6,12 +6,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Db.connect()
         UNUserNotificationCenter.current().delegate = self
+        Reminders.registerActions()
+        Task { @MainActor in FocusTimer.shared.checkDue() }
         return true
     }
 
     /// Muestra el recordatorio aunque la app esté abierta.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
+    }
+
+    /// Botón "Hecho ✓" del recordatorio: registra el reto del día sin abrir la app.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        if response.actionIdentifier == Reminders.doneAction {
+            await Reminders.completeFromNotification(userInfo: response.notification.request.content.userInfo)
+        }
     }
 }
 
@@ -54,7 +63,12 @@ struct RootView: View {
         .alertHost()
         .onAppear { session.start() }
         // Reprograma las frases de los próximos 14 días cada vez que se abre la app.
-        .onChange(of: scenePhase) { if $0 == .active { Task { await MorningQuote.sync() } } }
+        .onChange(of: scenePhase) {
+            if $0 == .active {
+                Task { await MorningQuote.sync() }
+                FocusTimer.shared.checkDue()
+            }
+        }
         .onChange(of: session.uid) { uid in
             if let uid { reminders.start(uid: uid) } else { reminders.stop() }
         }

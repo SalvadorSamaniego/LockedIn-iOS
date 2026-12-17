@@ -90,38 +90,69 @@ final class GoalsHandler: ObservableObject {
     }
 }
 
-/// Mis 6 ejes: registrar un avance en un eje.
+/// Mis 6 ejes: la checklist de hábitos diarios de cada eje. El % del eje es lo palomeado hoy.
 @MainActor
 final class AxesHandler: ObservableObject {
     @Published var selected: Axis?
-    @Published var description = ""
-    @Published private(set) var saving = false
+    @Published var newHabit = ""
+    @Published var editing = false
+    /// Hábito que se está guardando (para mostrar el indicador en su fila).
+    @Published private(set) var busy: String?
 
     func open(_ axis: Axis) {
-        description = ""
+        newHabit = ""
+        editing = false
         selected = axis
     }
 
-    func save() {
-        guard let axis = selected, !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            Alerts.show("Describe tu avance", "Escribe qué hiciste para registrar el progreso.")
-            return
-        }
-        guard let uid = Session.shared.uid else { return }
-        saving = true
+    func toggle(_ habit: Habit, done: Bool) {
+        guard let axis = selected, let uid = Session.shared.uid, busy == nil else { return }
+        busy = habit.id
         Task {
-            do {
-                let next = try await Users.recordAxisProgress(uid: uid, axis: axis, description: description)
-                description = ""
-                selected = nil
-                Alerts.show("Avance registrado", "\(axis.label) ahora está en \(next)%.")
-            } catch {
+            do { try await Users.toggleHabit(uid: uid, axis: axis, habit: habit, done: done) } catch {
                 Alerts.show("No se pudo guardar", error.localizedDescription)
             }
-            saving = false
+            busy = nil
+        }
+    }
+
+    func add(_ text: String? = nil) {
+        guard let axis = selected, let uid = Session.shared.uid else { return }
+        let current = Session.shared.profile?.habits(axis) ?? []
+        busy = "nuevo"
+        Task {
+            do {
+                try await Users.addHabit(uid: uid, axis: axis, text: text ?? newHabit, current: current)
+                newHabit = ""
+            } catch {
+                Alerts.show("No se pudo agregar", error.localizedDescription)
+            }
+            busy = nil
+        }
+    }
+
+    func remove(_ habit: Habit) {
+        guard let axis = selected, let uid = Session.shared.uid else { return }
+        let current = Session.shared.profile?.habits(axis) ?? []
+        Alerts.confirm("Quitar hábito", "¿Quitar \"\(habit.texto)\" de \(axis.label)?", "Quitar") {
+            Task {
+                do { try await Users.removeHabit(uid: uid, axis: axis, id: habit.id, current: current) } catch {
+                    Alerts.show("No se pudo quitar", error.localizedDescription)
+                }
+            }
         }
     }
 }
+
+/// Ideas para arrancar cuando un eje todavía no tiene hábitos.
+let habitIdeas: [Axis: [String]] = [
+    .fisico: ["Caminar 30 minutos", "Tomar 2 litros de agua", "Dormir 7 horas"],
+    .mental: ["Leer 20 minutos", "25 minutos sin celular", "Meditar 5 minutos"],
+    .social: ["Llamar a alguien que quiero", "Comer sin celular con mi gente", "Escribirle a un amigo"],
+    .profesional: ["1 hora de trabajo profundo", "Aprender algo nuevo", "Cerrar mi pendiente más importante"],
+    .financiero: ["Registrar mis gastos", "Ahorrar algo hoy", "Cero compras impulsivas"],
+    .espiritual: ["Agradecer 3 cosas", "10 minutos de silencio", "Escribir en mi diario"],
+]
 
 /// Publicar un logro (texto, eje, visibilidad, comunidad y foto opcional).
 @MainActor
