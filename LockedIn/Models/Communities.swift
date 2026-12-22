@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 struct Community: Identifiable, Hashable {
     let id: String

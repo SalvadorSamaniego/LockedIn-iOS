@@ -1,6 +1,4 @@
 import Foundation
-import FirebaseAuth
-import FirebaseFirestore
 
 enum ReportType: String { case post, comment, user }
 
@@ -21,7 +19,7 @@ struct Target: Identifiable, Hashable {
 }
 
 enum Moderation {
-    /// Guarda un reporte en `reports/`. Se revisa desde la consola de Firebase.
+    /// Guarda un reporte en `reports/`. Se revisa desde la consola de Appwrite.
     static func report(reporterUid: String, type: ReportType, targetUid: String, reason: String, preview: String = "", postId: String = "", commentId: String = "") async throws {
         _ = try await Db.reports().addDocument(data: [
             "type": type.rawValue,
@@ -68,7 +66,7 @@ enum Account {
         }
     }
 
-    /// Elimina la cuenta y sus datos. Pide la contraseña porque Firebase exige un inicio de sesión reciente.
+    /// Elimina la cuenta y sus datos. Pide la contraseña para confirmar que eres tú.
     static func delete(password: String) async throws {
         guard let user = Db.auth.currentUser, let email = user.email else { throw AppError("No hay sesión iniciada.") }
         _ = try await user.reauthenticate(with: EmailAuthProvider.credential(withEmail: email, password: password))
@@ -97,7 +95,7 @@ enum Account {
         for name in ["goals", "challenges", "notifications", "blocked", "axisEntries", "pointEvents"] {
             try await deleteInBatches(try await Db.userCol(uid, name).getDocuments().documents)
         }
-        // 5. Por último, el usuario de Firebase Auth (cierra la sesión).
+        // 5. Por último, la cuenta de Appwrite (se desactiva y cierra la sesión).
         try await user.delete()
     }
 }

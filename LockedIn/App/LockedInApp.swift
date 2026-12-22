@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-/// Arranque: conecta Firebase y empieza a escuchar la sesión (como main.go en Avante).
+/// Arranque: conecta Appwrite y empieza a escuchar la sesión (como main.go en Avante).
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Db.connect()

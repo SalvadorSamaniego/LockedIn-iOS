@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 enum GoalVisibility: String, CaseIterable, Identifiable {
     case publica = "Pública"

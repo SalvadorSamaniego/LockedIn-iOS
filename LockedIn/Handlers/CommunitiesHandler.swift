@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 /// Comunidades: mis comunidades, descubrir y el conteo de miembros.
 @MainActor

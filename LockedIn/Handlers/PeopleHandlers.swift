@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 /// Personas: ranking de los 100 perfiles con más puntos; la búsqueda filtra sobre esa lista.
 @MainActor

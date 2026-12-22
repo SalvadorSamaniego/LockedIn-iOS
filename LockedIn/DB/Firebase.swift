@@ -1,8 +1,4 @@
 import Foundation
-import FirebaseCore
-import FirebaseAuth
-import FirebaseFirestore
-import FirebaseStorage
 
 /// Error con mensaje en español para mostrar en alertas.
 struct AppError: LocalizedError {
@@ -11,39 +7,20 @@ struct AppError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Conexión global a Firebase, igual que db.DB en Avante: se configura una vez con `connect()`
-/// y el resto de la app usa `Db.auth`, `Db.firestore` y `Db.storage`.
-/// Los valores vienen de Config/Secrets.xcconfig (el equivalente al .env de Expo) vía Info.plist.
+/// Conexión global a los datos, igual que db.DB en Avante: se configura una vez con `connect()`
+/// y el resto de la app usa `Db.auth` y `Db.firestore`.
+/// Los datos viven en Appwrite Cloud (ver DB/Appwrite). Las clases conservan la forma de Firebase
+/// para que los models no cambien.
 enum Db {
     private(set) static var auth: Auth!
     private(set) static var firestore: Firestore!
-    private(set) static var storage: Storage!
 
     static func connect() {
-        let info = Bundle.main.infoDictionary ?? [:]
-        func value(_ key: String) -> String { (info[key] as? String ?? "").trimmingCharacters(in: .whitespaces) }
-        let config = [
-            "FIREBASE_API_KEY": value("FirebaseAPIKey"),
-            "FIREBASE_PROJECT_ID": value("FirebaseProjectID"),
-            "FIREBASE_STORAGE_BUCKET": value("FirebaseStorageBucket"),
-            "FIREBASE_MESSAGING_SENDER_ID": value("FirebaseSenderID"),
-            "FIREBASE_APP_ID": value("FirebaseAppID"),
-        ]
-        let missing = config.filter { $0.value.isEmpty }.map(\.key).sorted()
-        precondition(missing.isEmpty, "Faltan variables Firebase en Config/Secrets.xcconfig: \(missing.joined(separator: ", "))")
-
-        let options = FirebaseOptions(googleAppID: config["FIREBASE_APP_ID"]!, gcmSenderID: config["FIREBASE_MESSAGING_SENDER_ID"]!)
-        options.apiKey = config["FIREBASE_API_KEY"]
-        options.projectID = config["FIREBASE_PROJECT_ID"]
-        options.storageBucket = config["FIREBASE_STORAGE_BUCKET"]
-        if FirebaseApp.app() == nil { FirebaseApp.configure(options: options) }
-
         auth = Auth.auth()
         firestore = Firestore.firestore()
-        storage = Storage.storage()
     }
 
-    // Atajos de colecciones (mismas rutas que en firestore.rules).
+    // Atajos de colecciones (mismas rutas que en la versión Expo; DB/Appwrite/Tables.swift las traduce a tablas).
     static func users() -> CollectionReference { firestore.collection("users") }
     static func user(_ uid: String) -> DocumentReference { users().document(uid) }
     static func userCol(_ uid: String, _ name: String) -> CollectionReference { user(uid).collection(name) }
@@ -52,17 +29,20 @@ enum Db {
     static func challenges() -> CollectionReference { firestore.collection("challenges") }
     static func reports() -> CollectionReference { firestore.collection("reports") }
 
-    /// Transacción con un resultado tipado. Lo que lance `body` se reporta como error de la transacción.
+    /// Transacción con un resultado tipado: las lecturas de `body` van a la red al momento (fuera del
+    /// hilo principal) y sus escrituras se aplican en orden al terminar. Lo que lance `body` se reporta tal cual.
     static func transaction<T>(_ body: @escaping (Transaction) throws -> T) async throws -> T {
-        let result = try await firestore.runTransaction { tx, errorPointer -> Any? in
-            do {
-                return try body(tx) as Any
-            } catch {
-                errorPointer?.pointee = error as NSError
-                return nil
+        let tx = Transaction()
+        let value: T = try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    continuation.resume(returning: try body(tx))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
             }
         }
-        guard let value = result as? T else { throw AppError("No se pudo completar la operación.") }
+        try await tx.commit()
         return value
     }
 }
@@ -125,7 +105,7 @@ extension Dictionary where Key == String, Value == Any {
     func map(_ key: String) -> Fields { self[key] as? Fields ?? [:] }
 }
 
-/// Códigos de error de Firebase sin depender de la versión del SDK.
+/// Códigos de error con la forma de Firebase (DB/Appwrite los traduce desde Appwrite).
 enum FirebaseErrors {
     static func authCode(_ error: Error) -> Int? {
         let ns = error as NSError

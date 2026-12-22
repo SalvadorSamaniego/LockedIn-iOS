@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 /// Banderas locales por cuenta: avisos descartados, resumen visto, insignias ya celebradas.
 enum LocalFlags {

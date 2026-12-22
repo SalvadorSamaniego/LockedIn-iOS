@@ -1,6 +1,4 @@
 import Foundation
-import FirebaseAuth
-import FirebaseFirestore
 
 /// Preferencia guardada en `users/{uid}.recordatorio`.
 struct ReminderSettings: Equatable {

@@ -2,8 +2,14 @@
 
 Port nativo de la app Expo (rama `feature-perfiles-publicos`) con el **diseño nuevo** aprobado en el canvas
 (perfil con rueda de ejes, dock flotante redondeado, tarjetas de logro con reacciones propias).
-Usa el **mismo proyecto de Firebase** (Auth email/contraseña, Firestore y Storage) y las **mismas reglas**,
-así que convive con la versión Expo y la de Android sobre los mismos datos.
+Los datos viven en **Appwrite Cloud** (proyecto "Locked-In"), los mismos que usa la versión Android:
+cuentas, tablas, fotos (bucket `fotos`) y tiempo real.
+
+> **Capa de datos (`DB/Appwrite/`):** habla con Appwrite por REST y WebSocket con `URLSession`, sin SDK.
+> Sus clases conservan la forma de las de Firebase (`Db.firestore.collection(...)`, `Timestamp`,
+> `FieldValue`, `Db.auth`...), así que los models casi no cambiaron. `Tables.swift` traduce cada ruta tipo
+> Firestore a una tabla de Appwrite. Los contadores (likes, comentarios, participantes) los mantiene la
+> función `contadores` del servidor.
 
 > ⚠️ Este código **no se ha compilado**: se escribió en un entorno Linux sin Xcode. Se revisó la sintaxis
 > de todos los archivos con tree-sitter-swift, pero la primera compilación en Xcode puede marcar algún
@@ -16,27 +22,26 @@ así que convive con la versión Expo y la de Android sobre los mismos datos.
 
 ## Configuración
 
-1. Firebase Console → Configuración del proyecto → **Agregar app iOS** con el bundle `com.lockedin.app`.
-2. Copia `Config/Secrets.example.xcconfig` a `Config/Secrets.xcconfig` y llena los valores de esa app iOS
-   (API key, Google App ID, sender ID, project ID y bucket). Es el equivalente al `.env` de Expo; está en `.gitignore`.
-   No hace falta `GoogleService-Info.plist`: Firebase se inicializa a mano en `DB/Firebase.swift`.
-3. En la carpeta del proyecto:
+1. En la carpeta del proyecto:
    ```bash
    xcodegen
    open LockedIn.xcodeproj
    ```
-4. Xcode descarga el Firebase iOS SDK por Swift Package Manager. Elige tu equipo en *Signing & Capabilities*
-   y corre en un simulador o iPhone.
+2. Elige tu equipo en *Signing & Capabilities* y corre en un simulador o iPhone.
+
+No hay llaves que configurar: el endpoint y el ID del proyecto de Appwrite están en
+`DB/Appwrite/AppwriteClient.swift` (son públicos; la seguridad la dan los permisos de cada tabla).
+La app iOS ya está registrada en Appwrite con el bundle `com.lockedin.app`.
 
 ## Arquitectura (la misma de Avante)
 
 | Avante (Go)              | Locked In iOS                         | Qué hace |
 |--------------------------|---------------------------------------|----------|
-| `main.go`                | `App/LockedInApp.swift`               | Arranque: conecta Firebase, sesión, deep links y recordatorios |
-| `db/db.go`               | `DB/Firebase.swift`                   | Conexión global (`Db`), transacciones, `Listeners` y helpers de lectura |
+| `main.go`                | `App/LockedInApp.swift`               | Arranque: conecta Appwrite, sesión, deep links y recordatorios |
+| `db/db.go`               | `DB/Firebase.swift`                   | Conexión global (`Db`), transacciones, `Listeners` y helpers de lectura (los datos van a `DB/Appwrite/`) |
 | `auth/session.go`        | `Auth/Session.swift`                  | Sesión: usuario, perfil, seguidos, bloqueados, notificaciones sin leer |
 | `models/*.go`            | `Models/*.swift`                      | Entidades y acceso a datos (`Users`, `Posts`, `Challenges`, `Goals`, `Notifications`, `Moderation`, `Account`, `Communities`) |
-| `storage/`               | `Storage/PhotoStorage.swift`          | Fotos de logros en Firebase Storage (compresión a 1600 px) |
+| `storage/`               | `Storage/PhotoStorage.swift`          | Fotos de logros en Appwrite Storage, bucket `fotos` (compresión a 1600 px) |
 | `reminders/scheduler.go` | `Reminders/Reminders.swift`           | Recordatorio diario con notificaciones locales |
 | `handlers/*.go`          | `Handlers/*.swift`                    | `ObservableObject` por pantalla: conectan models con las vistas |
 | `templates/` + `static/` | `Templates/`                          | Tema, componentes, navegación y pantallas SwiftUI |

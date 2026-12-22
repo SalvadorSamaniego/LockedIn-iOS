@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 /// Base de los handlers que muestran publicaciones: likes con toggle optimista (antes useLikedPosts).
 @MainActor

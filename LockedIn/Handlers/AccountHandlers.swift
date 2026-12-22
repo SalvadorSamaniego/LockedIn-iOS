@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 // MARK: - Acceso
 
@@ -29,8 +28,8 @@ final class LoginHandler: ObservableObject {
             error = "Las contraseñas no coinciden."
             return
         }
-        if registering && password.count < 6 {
-            error = "La contraseña debe tener al menos 6 caracteres."
+        if registering && password.count < 8 {
+            error = "La contraseña debe tener al menos 8 caracteres."
             return
         }
         submitting = true

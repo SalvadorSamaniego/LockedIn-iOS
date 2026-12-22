@@ -1,6 +1,4 @@
 import Foundation
-import FirebaseAuth
-import FirebaseFirestore
 
 enum Visibility: String, CaseIterable, Identifiable {
     case publico = "Público"
@@ -115,7 +113,7 @@ enum Posts {
             do {
                 imageUrl = try await PhotoStorage.uploadPostImage(uid: user.uid, postId: postRef.documentID, jpeg: image)
             } catch {
-                throw AppError("La foto no se pudo subir. Puedes quitarla y publicar solo el texto, o revisar que Firebase Storage esté activo.")
+                throw AppError("La foto no se pudo subir. Puedes quitarla y publicar solo el texto, o intentar de nuevo.")
             }
         }
 

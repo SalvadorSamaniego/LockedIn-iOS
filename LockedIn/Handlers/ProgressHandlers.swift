@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 enum GoalTab: String, CaseIterable { case activas = "Activas", completadas = "Completadas", privadas = "Privadas" }
 

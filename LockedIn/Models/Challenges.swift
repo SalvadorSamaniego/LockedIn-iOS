@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 /*
  Retos: hábitos de N días con un check-in diario.

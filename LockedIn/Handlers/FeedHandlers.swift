@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 enum FeedMode: String, CaseIterable { case inicio = "Inicio", siguiendo = "Siguiendo", descubrir = "Descubrir" }
 
@@ -47,7 +46,7 @@ final class HomeHandler: PostsHandler {
         listeners.watch(Posts.publicQuery()) { [weak self] snap, error in
             guard let self else { return }
             if error != nil {
-                self.error = "No se pudo cargar el feed. Revisa la conexión y las reglas de Firestore."
+                self.error = "No se pudo cargar el feed. Revisa tu conexión."
             } else {
                 self.publicPosts = snap?.documents.map(postFrom) ?? []
                 self.error = ""

@@ -1,7 +1,6 @@
 import Foundation
 import Combine
 import UserNotifications
-import FirebaseFirestore
 
 /// Aviso diario en el teléfono (antes expo-notifications con trigger DAILY).
 enum Reminders {

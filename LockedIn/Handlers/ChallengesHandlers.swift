@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 private let milestones: Set<Int> = [7, 14, 21, 30, 60, 90]
 

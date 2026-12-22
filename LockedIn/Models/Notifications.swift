@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseFirestore
 
 /// Quien hace la acción que genera la notificación.
 struct Actor {

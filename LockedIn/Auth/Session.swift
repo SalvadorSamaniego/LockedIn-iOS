@@ -1,8 +1,6 @@
 import Foundation
-import FirebaseAuth
-import FirebaseFirestore
 
-/// Sesión global, como auth/session.go en Avante: escucha Firebase Auth y, con sesión,
+/// Sesión global, como auth/session.go en Avante: escucha la cuenta (Appwrite) y, con sesión,
 /// el perfil, a quién sigo, a quién bloqueé y las notificaciones sin leer.
 @MainActor
 final class Session: ObservableObject {
@@ -110,14 +108,14 @@ final class Session: ObservableObject {
 
 /// Mensaje en español para errores de acceso (mismos textos que la versión Expo).
 func authErrorMessage(_ error: Error) -> String {
-    if FirebaseErrors.isPermissionDenied(error) { return "No se pudo guardar tu perfil. Revisa las reglas de Firestore." }
+    if FirebaseErrors.isPermissionDenied(error) { return "No se pudo guardar tu perfil. Revisa tu conexión e inténtalo de nuevo." }
     switch FirebaseErrors.authCode(error) {
     case 17007: return "Ese email ya tiene una cuenta."
     case 17004, 17009: return "Email o contraseña incorrectos."
     case 17008: return "Escribe un email válido."
     case 17005: return "Esta cuenta está desactivada."
     case 17011: return "No encontramos una cuenta con ese email."
-    case 17026: return "La contraseña debe tener al menos 6 caracteres."
+    case 17026: return "La contraseña debe tener al menos 8 caracteres."
     case 17010: return "Demasiados intentos. Espera un momento."
     case 17020: return "Revisa tu conexión e inténtalo de nuevo."
     default: return "No se pudo completar el acceso. Inténtalo de nuevo."

@@ -1,20 +1,19 @@
 import UIKit
-import FirebaseStorage
 
-/// Fotos de logros en Firebase Storage, bajo `posts/{uid}/{postId}.jpg` (ver storage.rules).
+/// Fotos de logros en Appwrite Storage (bucket `fotos`). El archivo se llama como el post.
 enum PhotoStorage {
-    private static func path(_ uid: String, _ postId: String) -> String { "posts/\(uid)/\(postId).jpg" }
+    private static func filePath(_ postId: String) -> String { "/storage/buckets/\(AppwriteConfig.bucket)/files/\(encodePath(postId))" }
 
     static func uploadPostImage(uid: String, postId: String, jpeg: Data) async throws -> String {
-        let ref = Db.storage.reference().child(path(uid, postId))
-        let meta = StorageMetadata()
-        meta.contentType = "image/jpeg"
-        _ = try await ref.putDataAsync(jpeg, metadata: meta)
-        return try await ref.downloadURL().absoluteString
+        try await Http.upload(
+            bucket: AppwriteConfig.bucket, fileId: postId, name: "\(postId).jpg", data: jpeg, mime: "image/jpeg",
+            permissions: [Perm.read(Perm.any), Perm.update(Perm.user(uid)), Perm.delete(Perm.user(uid))]
+        )
+        return "\(AppwriteConfig.endpoint)\(filePath(postId))/view?project=\(AppwriteConfig.project)"
     }
 
     static func deletePostImage(uid: String, postId: String) async {
-        try? await Db.storage.reference().child(path(uid, postId)).delete()
+        _ = try? await Http.delete(filePath(postId))
     }
 
     /// Reduce la foto a 1600 px como máximo y la comprime a JPEG 70
