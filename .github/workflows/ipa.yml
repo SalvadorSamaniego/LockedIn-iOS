@@ -1,6 +1,8 @@
-# Genera la IPA de Locked In en una Mac de GitHub (sin firmar).
+# Genera la app de Locked In en una Mac de GitHub (sin firmar).
 # Cómo usarlo: pestaña Actions del repo → "Generar IPA" → Run workflow.
-# Al terminar, la IPA queda en "Artifacts" dentro de la corrida, lista para instalar con Sideloadly.
+# Al terminar, en "Artifacts" de la corrida quedan dos archivos:
+#   - LockedIn-ipa: la IPA para instalar en iPhone con Sideloadly.
+#   - LockedIn-simulador: el .zip para subir a Appetize.io (demo en el navegador).
 name: Generar IPA
 
 on:
@@ -49,4 +51,26 @@ jobs:
         with:
           name: LockedIn-ipa
           path: LockedIn.ipa
+          retention-days: 14
+
+      - name: Compilar para simulador (Appetize)
+        run: |
+          xcodebuild \
+            -project LockedIn.xcodeproj \
+            -target LockedIn \
+            -configuration Release \
+            -sdk iphonesimulator \
+            SYMROOT="$PWD/build-sim" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          cd build-sim/Release-iphonesimulator
+          zip -qry "$GITHUB_WORKSPACE/LockedIn-simulador.zip" LockedIn.app
+          ls -lh "$GITHUB_WORKSPACE/LockedIn-simulador.zip"
+
+      - name: Subir el build de simulador
+        uses: actions/upload-artifact@v4
+        with:
+          name: LockedIn-simulador
+          path: LockedIn-simulador.zip
           retention-days: 14
