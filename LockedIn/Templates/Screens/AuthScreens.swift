@@ -1,32 +1,108 @@
 import SwiftUI
 
+/// "LOCKED IN" con el candado verde.
+private struct Wordmark: View {
+    var size: CGFloat = 30
+    var body: some View {
+        HStack(spacing: size * 0.2) {
+            Text("LOCKED IN").font(.display(size, .black)).foregroundStyle(C.text)
+            Image(systemName: "lock.fill").font(.system(size: size * 0.7, weight: .bold)).foregroundStyle(C.accent)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Locked In")
+    }
+}
+
+/// Los 6 ejes alrededor del propósito: cada forma aparece con rebote, flota y gira lento.
+private struct AxesHero: View {
+    let compact: Bool
+    private let spots: [(Axis, CGFloat, CGFloat, CGFloat)] = [
+        (.fisico, -92, -38, 56), (.mental, 92, -40, 56), (.social, -118, 36, 50),
+        (.profesional, 118, 34, 50), (.financiero, -52, 66, 46), (.espiritual, 54, 68, 46),
+    ]
+    var body: some View {
+        let k: CGFloat = compact ? 0.8 : 1
+        ZStack {
+            shape(0, x: 0, y: 0, size: 76, color: C.accent, shape: ExpressiveShape(.cookie), symbol: "scope", tint: .white)
+            ForEach(Array(spots.enumerated()), id: \.offset) { i, spot in
+                shape(i + 1, x: spot.1, y: spot.2 * k, size: spot.3, color: spot.0.container, shape: spot.0.shape, symbol: spot.0.symbol, tint: spot.0.color)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: compact ? 150 : 190)
+        .accessibilityHidden(true)
+    }
+
+    private func shape(_ index: Int, x: CGFloat, y: CGFloat, size: CGFloat, color: Color, shape: ExpressiveShape, symbol: String, tint: Color) -> some View {
+        ZStack {
+            shape.fill(color).slowSpin(16 + Double(index) * 2, reverse: index % 2 == 1)
+            Image(systemName: symbol).font(.system(size: size * 0.38, weight: .semibold)).foregroundStyle(tint)
+        }
+        .frame(width: size, height: size)
+        .floating(delay: Double(index) * 0.35)
+        .springIn(index + 1, from: 0.3)
+        .offset(x: x, y: y)
+    }
+}
+
 struct LoginScreen: View {
     @StateObject var vm = LoginHandler()
+    @State private var accepted = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: vm.registering ? 22 : 28) {
+            VStack(alignment: .leading, spacing: 14) {
+                // Encabezado: en Regístrate hay flecha para volver a Entrar.
+                ZStack {
+                    if vm.registering {
+                        HStack { BackCircle { withAnimation(.springy) { vm.toggleMode() } }; Spacer() }
+                        Wordmark(size: 22)
+                    } else {
+                        VStack(spacing: 6) {
+                            Wordmark(size: 30)
+                            Text("COMPROMETIDO CON TU SIGUIENTE NIVEL").font(.system(size: 10, weight: .bold)).tracking(2).foregroundStyle(C.muted)
+                        }
+                        .padding(.top, 12)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .springIn(0)
+
+                AxesHero(compact: vm.registering)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(vm.registering ? "Empieza hoy" : "Bienvenido de nuevo").font(.system(size: 14, weight: .bold)).foregroundStyle(C.accentText)
+                    Text(vm.registering ? "Crea tu cuenta." : "Vuelve a enfocarte.").font(.display(34, .black)).foregroundStyle(C.text)
+                    Text("Tu propósito al centro. Seis ejes en movimiento.").font(.system(size: 15)).foregroundStyle(C.muted)
+                }
+                .padding(.horizontal, 4)
+                .id(vm.registering)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+
                 VStack(spacing: 12) {
-                    LockedInLogo(size: 72)
-                        .frame(width: 96, height: 96)
-                        .background(C.surface, in: Circle())
-                        .overlay(Circle().stroke(C.line))
-                    Text("LOCKED IN").font(.display(22)).tracking(6).foregroundStyle(C.text)
-                    Text("COMPROMETIDO CON TU SIGUIENTE NIVEL").font(.system(size: 11, weight: .semibold)).tracking(1.5).foregroundStyle(C.faint)
-                }
-                .frame(maxWidth: .infinity)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(vm.registering ? "Empieza hoy" : "Bienvenido de nuevo").eyebrow()
-                    Text(vm.registering ? "Crea tu cuenta." : "Vuelve a enfocarte.").font(.display(30)).foregroundStyle(C.text)
-                    Text("Tu propósito al centro. Seis ejes en movimiento.").font(.system(size: 14)).foregroundStyle(C.muted)
+                    if vm.registering {
+                        FieldBox(label: "Nombre", text: $vm.name, placeholder: "Tu nombre").transition(.opacity.combined(with: .scale(scale: 0.95)))
+                    }
+                    FieldBox(label: "Email", text: $vm.email, placeholder: "tu@correo.com", keyboard: .emailAddress).springIn(3)
+                    FieldBox(label: "Contraseña", text: $vm.password, placeholder: vm.registering ? "Mínimo 8 caracteres" : "Tu contraseña", secure: true).springIn(4)
+                    if vm.registering {
+                        FieldBox(label: "Confirmar contraseña", text: $vm.confirm, placeholder: "Repite tu contraseña", secure: true)
+                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                    }
                 }
 
-                VStack(spacing: 14) {
-                    if vm.registering { FieldBox(label: "Nombre", text: $vm.name, placeholder: "Tu nombre") }
-                    FieldBox(label: "Email", text: $vm.email, placeholder: "tu@email.com", keyboard: .emailAddress)
-                    FieldBox(label: "Contraseña", text: $vm.password, placeholder: "••••••••", secure: true)
-                    if vm.registering { FieldBox(label: "Confirmar contraseña", text: $vm.confirm, placeholder: "••••••••", secure: true) }
+                if vm.registering {
+                    // Términos: el botón Crear cuenta se activa al aceptarlos.
+                    Button { accepted.toggle() } label: {
+                        HStack(spacing: 12) {
+                            CheckCircle(on: accepted, size: 24)
+                            (Text("Acepto los ") + Text("términos").bold().foregroundColor(C.accentText) + Text(" y el ") + Text("aviso de privacidad").bold().foregroundColor(C.accentText))
+                                .font(.system(size: 14)).foregroundStyle(C.muted)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(accepted ? .isSelected : [])
                 }
 
                 if !vm.error.isEmpty {
@@ -36,25 +112,40 @@ struct LoginScreen: View {
                 Button {
                     vm.submit()
                 } label: {
-                    if vm.submitting { ProgressView().tint(.white) } else { Text(vm.registering ? "Crear cuenta" : "Entrar") }
+                    if vm.submitting { ProgressView().tint(.white) } else {
+                        Label(vm.registering ? "Crear cuenta" : "Entrar", systemImage: "arrow.right").labelStyle(TrailingIconLabelStyle())
+                    }
                 }
-                .buttonStyle(.pill(height: 52))
-                .disabled(vm.submitting)
+                .buttonStyle(.pill(height: 56))
+                .disabled(vm.submitting || (vm.registering && !accepted))
+                .opacity(vm.registering && !accepted ? 0.45 : 1)
+                .springIn(5)
 
                 HStack(spacing: 4) {
                     Text(vm.registering ? "¿Ya tienes una cuenta?" : "¿Nuevo en Locked In?").foregroundStyle(C.muted)
-                    Button(vm.registering ? "Entrar" : "Crear cuenta", action: vm.toggleMode).fontWeight(.bold).foregroundStyle(C.accentText)
+                    Button(vm.registering ? "Entrar" : "Crear cuenta") { withAnimation(.springy) { vm.toggleMode() } }
+                        .fontWeight(.heavy).foregroundStyle(C.accentText)
                 }
-                .font(.system(size: 14))
+                .font(.system(size: 15))
                 .frame(maxWidth: .infinity)
+                .padding(.top, 4)
 
-                Text("SEIS EJES. UN PROPÓSITO. TODOS LOS DÍAS.").font(.system(size: 11, weight: .semibold)).tracking(1.5).foregroundStyle(C.faint)
+                Text("SEIS EJES. UN PROPÓSITO. TODOS LOS DÍAS.").font(.system(size: 10, weight: .bold)).tracking(2).foregroundStyle(C.faint)
                     .frame(maxWidth: .infinity).padding(.top, 12)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 40)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .animation(.springy, value: vm.registering)
         }
+        .background(C.bg.ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+/// Texto y luego el ícono (Entrar →).
+private struct TrailingIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) { configuration.title; configuration.icon }
     }
 }
 

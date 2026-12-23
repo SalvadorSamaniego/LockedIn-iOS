@@ -65,7 +65,7 @@ private struct GoalsTab: View {
                     HeaderRow(eyebrow: "Un paso a la vez", title: "Mis Metas", action: "Nueva meta") { vm.formOpen = true }
                     HStack(spacing: 12) {
                         Image(systemName: "flame.fill").font(.system(size: 22)).foregroundStyle(C.flame)
-                            .frame(width: 44, height: 44).background(Color(hex: 0x2A1E12), in: Circle())
+                            .frame(width: 44, height: 44).background(C.peach, in: Circle())
                         VStack(alignment: .leading, spacing: 3) {
                             Text(rachaEnRiesgo(profile) ? "Racha en riesgo" : "Racha activa").font(.system(size: 15, weight: .bold)).foregroundStyle(C.text)
                             Label(comodinDisponible(profile) ? "Comodín de la semana disponible" : "Comodín usado esta semana", systemImage: "shield")
@@ -93,8 +93,8 @@ private struct GoalsTab: View {
         .overlay(alignment: .top) {
             if vm.confetti {
                 Label("¡Paso completado! +5 pts", systemImage: "sparkles")
-                    .font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
-                    .padding(.horizontal, 18).frame(height: 44).background(C.accentText, in: Capsule())
+                    .font(.system(size: 14, weight: .bold)).foregroundStyle(C.onPrimaryContainer)
+                    .padding(.horizontal, 18).frame(height: 44).background(C.primaryContainer, in: Capsule())
                     .padding(.top, 12).transition(.move(edge: .top).combined(with: .opacity))
             }
         }

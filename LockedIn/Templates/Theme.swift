@@ -10,42 +10,83 @@ extension Color {
     }
 }
 
-/// Tokens del rediseño: negro profundo, grises neutros y el olivo de la marca como acento.
+/// Tokens del diseño Material 3 Expressive (claro, verde). Mismos valores que el canvas y que Android.
 enum C {
-    static let bg = Color.black
-    static let surface = Color(hex: 0x121212)
-    static let surface2 = Color(hex: 0x1C1C1E)
-    static let sheet = Color(hex: 0x161616)
-    static let line = Color(hex: 0x262626)
-    static let text = Color(hex: 0xF5F5F5)
-    static let muted = Color(hex: 0xA8A8A8)
-    static let faint = Color(hex: 0x8A8A8A)
-    static let accent = Color(hex: 0x6B7A38)
-    static let accentDeep = Color(hex: 0x1E2412)
-    static let accentText = Color(hex: 0xC9D39A)
-    static let like = Color(hex: 0xFF3B4E)
-    static let flame = Color(hex: 0xF2A541)
-    static let navyText = Color(hex: 0x9DB0D8)
-    static let danger = Color(hex: 0xFF6B6B)
-    static let dangerFill = Color(hex: 0x8E2A33)
+    static let bg = Color(hex: 0xF7FBF1)
+    static let surface = Color(hex: 0xF1F5EB)
+    static let surface2 = Color(hex: 0xE5E9DF)
+    static let sheet = Color(hex: 0xF7FBF1)
+    static let line = Color(hex: 0xDDE3D6)
+    static let text = Color(hex: 0x191D17)
+    static let muted = Color(hex: 0x42493F)
+    static let faint = Color(hex: 0x72796F)
+    static let accent = Color(hex: 0x2C6A27)
+    static let accentDeep = Color(hex: 0xD6E8CD)
+    static let accentText = Color(hex: 0x2C6A27)
+    static let primaryContainer = Color(hex: 0xADF49F)
+    static let onPrimaryContainer = Color(hex: 0x002204)
+    static let onSecondaryContainer = Color(hex: 0x121F0E)
+    static let like = Color(hex: 0xE53935)
+    static let flame = Color(hex: 0xE8710A)
+    static let navyText = Color(hex: 0x3F5FA8)
+    static let danger = Color(hex: 0xBA1A1A)
+    static let dangerFill = Color(hex: 0xBA1A1A)
+    static let checkOff = Color(hex: 0x72796F)
+    /// Fondo oscuro para el aviso corto (toast).
+    static let photo = Color(hex: 0x2E312D)
+    static let peach = Color(hex: 0xFFDCC4)
 }
 
-/// Radios: todo redondeado, botones en forma de pastilla.
+/// Radios: todo muy redondeado (Material 3 Expressive).
 enum R {
-    static let tile: CGFloat = 18
-    static let card: CGFloat = 22
-    static let post: CGFloat = 26
-    static let input: CGFloat = 16
-    static let sheet: CGFloat = 28
+    static let tile: CGFloat = 22
+    static let card: CGFloat = 28
+    static let post: CGFloat = 32
+    static let input: CGFloat = 20
+    static let sheet: CGFloat = 32
 }
 
 extension Axis {
-    var color: Color { Color(hex: hex) }
+    /// Color del eje (íconos y texto) sobre fondo claro.
+    var color: Color {
+        switch self {
+        case .fisico: return Color(hex: 0x2C6A27)
+        case .mental: return Color(hex: 0x6750A4)
+        case .social: return Color(hex: 0x006A6A)
+        case .profesional: return Color(hex: 0x8B5000)
+        case .financiero: return Color(hex: 0x7A5900)
+        case .espiritual: return Color(hex: 0x3B6939)
+        }
+    }
+
+    /// Fondo tonal del eje (formas expresivas y tarjetas).
+    var container: Color {
+        switch self {
+        case .fisico: return Color(hex: 0xADF49F)
+        case .mental: return Color(hex: 0xE8DDFF)
+        case .social: return Color(hex: 0xBCEBEC)
+        case .profesional: return Color(hex: 0xFFDCC4)
+        case .financiero: return Color(hex: 0xFFE08A)
+        case .espiritual: return Color(hex: 0xD6E8CD)
+        }
+    }
+
+    /// Forma expresiva del eje (las mismas del canvas).
+    var shape: ExpressiveShape {
+        switch self {
+        case .fisico: return ExpressiveShape(.cookie)
+        case .mental: return ExpressiveShape(.flower)
+        case .social: return ExpressiveShape(.clover)
+        case .profesional: return ExpressiveShape(.gem)
+        case .financiero: return ExpressiveShape(.sunny)
+        case .espiritual: return ExpressiveShape(.puffy)
+        }
+    }
 }
 
 extension Font {
-    static func display(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font {
+        .system(size: size, weight: weight, design: .default)
     }
 }
 
@@ -59,7 +100,7 @@ extension View {
     }
 
     func eyebrow(_ color: Color = C.accentText) -> some View {
-        self.font(.system(size: 11, weight: .bold)).tracking(1.3).foregroundStyle(color).textCase(.uppercase)
+        self.font(.system(size: 12, weight: .bold)).tracking(0.6).foregroundStyle(color)
     }
 }
 

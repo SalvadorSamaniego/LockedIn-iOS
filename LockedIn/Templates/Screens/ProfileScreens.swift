@@ -19,16 +19,17 @@ struct ProfileHero<Actions: View>: View {
     let purposeLabel: String
     let percents: [Axis: Int]
     let stats: [(String, String)]
+    var colorIndex: Int = 0
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
         VStack(spacing: 14) {
-            AxisWheel(name: name, url: photoURL, percents: percents)
+            AxisWheel(name: name, url: photoURL, percents: percents, colorIndex: colorIndex)
                 .overlay(alignment: .bottom) {
                     Label("\(streak)", systemImage: "flame.fill").labelStyle(StreakLabelStyle())
                         .font(.system(size: 12, weight: .heavy)).foregroundStyle(C.text)
                         .padding(.horizontal, 10).frame(height: 26)
-                        .background(Color.black, in: Capsule()).overlay(Capsule().stroke(C.line))
+                        .background(Color.white, in: Capsule()).overlay(Capsule().stroke(C.line))
                         .offset(y: 2)
                 }
             HStack(spacing: 10) {
@@ -57,21 +58,22 @@ struct ProfileHero<Actions: View>: View {
             }
             .frame(maxWidth: .infinity)
             .card(padding: 14)
-            HStack(spacing: 0) {
+            // Indicadores en píldoras bien redondeadas, con entrada escalonada.
+            HStack(spacing: 8) {
                 ForEach(Array(stats.enumerated()), id: \.offset) { index, stat in
                     VStack(spacing: 2) {
                         Text(stat.0).font(.display(20)).foregroundStyle(C.text)
                         Text(stat.1).font(.system(size: 12)).foregroundStyle(C.muted)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .overlay(alignment: .leading) { if index > 0 { Rectangle().fill(C.line).frame(width: 1) } }
+                    .background(C.surface, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+                    .springIn(index + 2)
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: R.card, style: .continuous).stroke(C.line))
             HStack(spacing: 8) { actions() }
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20)
-        .background(RadialGradient(colors: [Color(hex: 0x161B0E), .black], center: .top, startRadius: 0, endRadius: 420))
+        .background(RadialGradient(colors: [C.accentDeep, C.bg], center: .top, startRadius: 0, endRadius: 420))
     }
 }
 
@@ -111,6 +113,7 @@ struct ProfileScreen: View {
     @EnvironmentObject var router: Router
     @StateObject var vm = ProfileHandler()
     @State private var shareOpen = false
+    @State private var gearTurns = 0
     @State private var assessOpen = false
     @State private var badgeOpen: BadgeSelection?
     @State private var section: ProfileSection = .publicaciones
@@ -137,36 +140,39 @@ struct ProfileScreen: View {
         let purpose = p?.proposito.trimmingCharacters(in: .whitespaces) ?? ""
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text("Mi perfil").font(.system(size: 16, weight: .bold)).foregroundStyle(C.muted)
+                Text("Perfil").font(.display(24)).foregroundStyle(C.text)
                 Spacer()
                 Button { router.push(.notificaciones) } label: {
                     Image(systemName: "bell").font(.system(size: 21)).foregroundStyle(C.text).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Notificaciones")
-                Button { router.push(.ajustes) } label: {
-                    Image(systemName: "gearshape").font(.system(size: 21)).foregroundStyle(C.text).frame(width: 44, height: 44)
+                // El engranaje da medio giro con resorte y abre Ajustes.
+                Button {
+                    gearTurns += 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { router.push(.ajustes) }
+                } label: {
+                    Image(systemName: "gearshape").font(.system(size: 21)).foregroundStyle(C.text)
+                        .turnOnChange(gearTurns).frame(width: 44, height: 44)
                 }
+                .buttonStyle(.spring)
                 .accessibilityLabel("Ajustes")
             }
             .padding(.leading, 16).padding(.trailing, 6).frame(height: 52)
 
             ScrollView {
                 VStack(spacing: 0) {
-                    if vm.editing {
-                        editForm.padding(16)
-                    } else {
                         ProfileHero(
                             name: name, photoURL: p?.photoURL ?? "", points: points, streak: effectiveStreak(p), bio: p?.bio ?? "",
                             purpose: purpose.isEmpty ? defaultPurpose : purpose, purposeLabel: "Mi propósito · El centro", percents: percents,
-                            stats: [(formatCount(vm.posts.count), "Logros"), (formatCount(vm.followers), "Seguidores"), (formatCount(session.following.count), "Siguiendo")]
+                            stats: [(formatCount(vm.posts.count), "Logros"), (formatCount(vm.followers), "Seguidores"), (formatCount(session.following.count), "Siguiendo")],
+                            colorIndex: p?.avatarColor ?? 0
                         ) {
-                            Button("Editar perfil", action: vm.startEditing).buttonStyle(.pill(height: 44))
+                            Button("Editar perfil", action: vm.startEditing).buttonStyle(.pill(height: 50))
                             Button { shareOpen = true } label: {
                                 Label("Compartir", systemImage: "square.and.arrow.up")
                             }
-                            .buttonStyle(.pill(.secondary, height: 44, full: false))
+                            .buttonStyle(.pill(.secondary, height: 50, full: false))
                         }
-                    }
 
                     // Pestañas tipo Instagram: Publicaciones (cuadrícula) y Progreso (nivel, ejes, insignias…).
                     UnderlineTabs(options: ProfileSection.allCases, selection: $section) { $0.rawValue }
@@ -188,7 +194,7 @@ struct ProfileScreen: View {
                         HStack(alignment: .top, spacing: 8) {
                             statCard("flame.fill", C.flame, "\(effectiveStreak(p))", "Días de racha · récord \(p?.rachaMax ?? 0)")
                             statCard("scope", C.accentText, "\(vm.goalsDone)", "Metas cumplidas")
-                            statCard("bolt.fill", Color(hex: 0x7F95C6), "\(vm.challengesDone)", "Retos ganados")
+                            statCard("bolt.fill", C.navyText, "\(vm.challengesDone)", "Retos ganados")
                         }
                         Text("Insignias").font(.system(size: 15, weight: .bold)).foregroundStyle(C.text).padding(.top, 4)
                         Text("\(earned.count) de \(Badge.allCases.count) · toca una para ver cómo se gana").font(.system(size: 13)).foregroundStyle(C.muted)
@@ -209,6 +215,9 @@ struct ProfileScreen: View {
             }
         }
         .background(C.bg)
+        .sheet(isPresented: Binding(get: { vm.editing }, set: { if !$0 { vm.cancel() } })) {
+            editSheet.presentationDetents([.large])
+        }
         .sheet(isPresented: $shareOpen) {
             let racha = effectiveStreak(p)
             ShareCardScreen(
@@ -260,22 +269,55 @@ struct ProfileScreen: View {
         .buttonStyle(.plain)
     }
 
-    private var editForm: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SheetHeader(eyebrow: "Mi perfil", title: "Editar perfil", onClose: vm.cancel)
-            FieldBox(label: "Nombre", text: $vm.nombre, placeholder: "Tu nombre", limit: 50)
-            FieldBox(label: "Bio", text: $vm.bio, placeholder: "Cuéntale a la comunidad quién eres", multiline: true, minHeight: 80, limit: 160)
-            FieldBox(label: "Mi propósito · El centro", text: $vm.proposito, placeholder: defaultPurpose, multiline: true, minHeight: 80, limit: 140)
-            HStack(spacing: 8) {
-                Button("Cancelar", action: vm.cancel).buttonStyle(.pill(.secondary, height: 46))
-                Button(action: vm.save) {
-                    if vm.saving { ProgressView().tint(.white) } else { Text("Guardar") }
+    /// Editar perfil: vista previa del avatar, 5 colores, nombre, bio y propósito. Guardar escribe en Appwrite.
+    private var editSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                SheetHeader(eyebrow: "Mi perfil", title: "Editar perfil", onClose: vm.cancel)
+                VStack(spacing: 14) {
+                    Avatar(name: vm.nombre.isEmpty ? "?" : vm.nombre, url: session.profile?.photoURL ?? "", size: 88, colorIndex: vm.avatarColor)
+                        .popOnChange(vm.avatarColor, peak: 1.12)
+                    if !(session.profile?.photoURL ?? "").isEmpty {
+                        Text("Tu foto se muestra encima del color.").font(.system(size: 13)).foregroundStyle(C.muted)
+                    }
+                    HStack(spacing: 12) {
+                        ForEach(Array(avatarPalette.enumerated()), id: \.offset) { i, hex in
+                            let on = vm.avatarColor == i + 1
+                            Button { vm.avatarColor = i + 1 } label: {
+                                ZStack {
+                                    Circle().fill(Color(hex: hex)).padding(on ? 4 : 0)
+                                    if on {
+                                        Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                                            .transition(.scale(scale: 0.2).combined(with: .opacity))
+                                    }
+                                }
+                                .frame(width: 42, height: 42)
+                                .overlay(Circle().stroke(on ? Color(hex: hex) : .clear, lineWidth: 2.5))
+                                .animation(.springy, value: on)
+                                .popOnChange(on, peak: 1.25, enabled: on)
+                            }
+                            .buttonStyle(.spring)
+                            .accessibilityLabel("Color \(i + 1)")
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }
                 }
-                .buttonStyle(.pill(height: 46))
-                .disabled(vm.saving || vm.nombre.trimmingCharacters(in: .whitespaces).isEmpty)
+                .frame(maxWidth: .infinity)
+                FieldBox(label: "Nombre", text: $vm.nombre, placeholder: "Tu nombre", limit: 40)
+                FieldBox(label: "Bio", text: $vm.bio, placeholder: "Cuéntale a la comunidad quién eres", multiline: true, minHeight: 80, limit: 160)
+                FieldBox(label: "Mi propósito · El centro", text: $vm.proposito, placeholder: defaultPurpose, multiline: true, minHeight: 80, limit: 120)
+                HStack(spacing: 8) {
+                    Button("Cancelar", action: vm.cancel).buttonStyle(.pill(.secondary, height: 50))
+                    Button(action: vm.save) {
+                        if vm.saving { ProgressView().tint(.white) } else { Text("Guardar") }
+                    }
+                    .buttonStyle(.pill(height: 50))
+                    .disabled(vm.saving || vm.nombre.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
+            .padding(18)
         }
-        .card(padding: 16)
+        .background(C.sheet)
     }
 
     private func levelCard(_ points: Int) -> some View {
@@ -372,7 +414,7 @@ struct UserProfileScreen: View {
             } else if let p = vm.profile {
                 if isBlocked {
                     VStack(spacing: 12) {
-                        Avatar(name: p.nombre, url: p.photoURL, size: 80)
+                        Avatar(name: p.nombre, url: p.photoURL, size: 80, colorIndex: p.avatarColor)
                         Text(p.nombre).font(.display(22)).foregroundStyle(C.text)
                         Text("Bloqueaste a esta persona. No verás su contenido.").font(.system(size: 14)).foregroundStyle(C.muted).multilineTextAlignment(.center)
                         Button("Desbloquear") { moderation.unblock(Target(uid: p.uid, nombre: p.nombre)) }
@@ -403,7 +445,8 @@ struct UserProfileScreen: View {
                 ProfileHero(
                     name: p.nombre, photoURL: p.photoURL, points: p.puntos, streak: effectiveStreak(p), bio: p.bio,
                     purpose: purpose.isEmpty ? defaultPurpose : purpose, purposeLabel: "Su propósito", percents: percents,
-                    stats: [(formatCount(posts.count), "Logros"), (formatCount(vm.followers), "Seguidores"), (formatCount(p.puntos), "Puntos")]
+                    stats: [(formatCount(posts.count), "Logros"), (formatCount(vm.followers), "Seguidores"), (formatCount(p.puntos), "Puntos")],
+                    colorIndex: p.avatarColor
                 ) {
                     Button(action: vm.follow) {
                         if vm.busyFollow { ProgressView() } else { Text(isFollowing ? "Siguiendo" : "Seguir") }
@@ -565,7 +608,7 @@ struct SettingsScreen: View {
                 .disabled(vm.password.isEmpty || vm.deleting)
                 Button("Cancelar", action: vm.closeDelete).buttonStyle(.pill(.ghost, height: 40))
             }
-            .card(border: Color(hex: 0x4A2226), padding: 16)
+            .card(border: C.danger.opacity(0.35), padding: 16)
         } else {
             Button { vm.deleteOpen = true } label: { Label("Eliminar cuenta", systemImage: "trash") }
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(C.danger)

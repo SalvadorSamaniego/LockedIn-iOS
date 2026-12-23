@@ -7,17 +7,14 @@ struct StackHeader<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button { router.back() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(C.text).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Volver")
-            Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(C.text).lineLimit(1)
+        HStack(spacing: 10) {
+            BackCircle { router.back() }
+            Text(title).font(.system(size: 17, weight: .heavy)).foregroundStyle(C.text).lineLimit(1)
             Spacer()
             trailing()
         }
-        .padding(.horizontal, 6)
-        .frame(height: 52)
+        .padding(.horizontal, 10)
+        .frame(height: 56)
         .overlay(alignment: .bottom) { Rectangle().fill(C.line).frame(height: 1) }
     }
 }
@@ -56,22 +53,21 @@ struct HomeScreen: View {
 
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                LockedInLogo(size: 30)
-                Text("Locked In").font(.display(20)).foregroundStyle(C.text).padding(.leading, 6)
+                // Como en el diseño: sin logo ni título en Inicio; solo racha y notificaciones.
                 Spacer()
                 Button { streakOpen = true } label: {
                     Label("\(racha)", systemImage: paused ? "snowflake" : "flame.fill")
                         .font(.system(size: 13, weight: .bold)).foregroundStyle(C.text)
                         .labelStyle(StreakLabelStyle(tint: paused ? C.navyText : nil))
-                        .padding(.horizontal, 10).frame(height: 30).background(C.surface2, in: Capsule())
+                        .padding(.horizontal, 10).frame(height: 34).background(C.peach, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.spring)
                 .accessibilityLabel("Racha de \(racha) días" + (paused ? ", en pausa" : ""))
                 Button { router.push(.notificaciones) } label: {
                     Image(systemName: "heart").font(.system(size: 22)).foregroundStyle(C.text).frame(width: 44, height: 44)
                         .overlay(alignment: .topTrailing) {
                             if session.unreadNotifications > 0 {
-                                Circle().fill(C.like).frame(width: 9, height: 9).overlay(Circle().stroke(.black, lineWidth: 2)).offset(x: -9, y: 9)
+                                Circle().fill(C.like).frame(width: 9, height: 9).overlay(Circle().stroke(C.bg, lineWidth: 2)).offset(x: -9, y: 9)
                             }
                         }
                 }
@@ -111,7 +107,7 @@ struct HomeScreen: View {
                                 Group {
                                     if vm.savingDaily { ProgressView().tint(.white) } else { Image(systemName: done ? "checkmark" : "plus").font(.system(size: 18, weight: .bold)) }
                                 }
-                                .foregroundStyle(.white).frame(width: 44, height: 44).background(done ? C.accentDeep : C.accent, in: Circle())
+                                .foregroundStyle(done ? C.accent : .white).frame(width: 44, height: 44).background(done ? C.accentDeep : C.accent, in: Circle())
                             }
                             .disabled(done || vm.savingDaily)
                             .accessibilityLabel("Cumplir reto del día")
@@ -497,7 +493,7 @@ struct NotificationsScreen: View {
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: n.type.symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 22, height: 22).background(Color(hex: n.type.tint), in: Circle())
-                            .overlay(Circle().stroke(.black, lineWidth: 2)).offset(x: 4, y: 4)
+                            .overlay(Circle().stroke(C.bg, lineWidth: 2)).offset(x: 4, y: 4)
                     }
                 VStack(alignment: .leading, spacing: 2) {
                     (Text(n.fromName).fontWeight(.bold) + Text(" \(n.message) ") + Text(timeAgo(n.createdAt)).foregroundColor(C.faint))

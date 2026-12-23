@@ -32,7 +32,7 @@ struct LockedInApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(pendingURL: pendingURL)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
                 .tint(C.accentText)
                 .onOpenURL { pendingURL = $0 }
         }

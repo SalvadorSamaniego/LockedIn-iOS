@@ -115,67 +115,103 @@ struct RouteDestination: View {
     }
 }
 
-/// Dock flotante: pestañas de ancho fijo (la activa se resalta) y Crear, el candado LiN, fijo al centro.
-struct FloatingDock: View {
+/// Barra de vidrio flotante: cápsula blanca con 5 lugares (Inicio, Explorar, Crear, Avances, Perfil).
+/// La burbuja verde se desliza con resorte a la pestaña elegida y se estira al moverse; el ícono rebota.
+struct GlassTabBar: View {
     @EnvironmentObject var router: Router
     @EnvironmentObject var session: Session
+    @State private var stretch: CGFloat = 1
+
+    private func slot(_ tab: Tab) -> CGFloat {
+        switch tab {
+        case .inicio: return 0
+        case .explorar: return 1
+        case .avances: return 3
+        case .perfil: return 4
+        }
+    }
 
     var body: some View {
-        // El candado LiN siempre queda al centro: cada lado ocupa la misma mitad y las pestañas tienen ancho fijo.
-        HStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                item(.inicio, "house", "Inicio")
-                Spacer(minLength: 0)
-                item(.explorar, "magnifyingglass", "Explorar")
-                Spacer(minLength: 0)
+        GeometryReader { geo in
+            let w = (geo.size.width - 8) / 5
+            ZStack(alignment: .leading) {
+                // Burbuja (lente) de la pestaña activa.
+                Capsule()
+                    .fill(C.accent.opacity(0.13))
+                    .overlay(Capsule().stroke(C.accent.opacity(0.2), lineWidth: 0.5))
+                    .frame(width: w - 4, height: 58)
+                    .scaleEffect(x: stretch, y: 2 - stretch * 0.9 - 0.1)
+                    .offset(x: 4 + 2 + w * slot(router.tab))
+                    .animation(.spring(response: 0.5, dampingFraction: 0.62), value: router.tab)
+                HStack(spacing: 0) {
+                    item(.inicio, "house", "Inicio")
+                    item(.explorar, "safari", "Explorar")
+                    Button { router.createOpen = true } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 30, height: 30).background(C.accent, in: Circle())
+                            Text("Crear").font(.system(size: 10, weight: .medium)).foregroundStyle(C.text)
+                        }
+                        .frame(width: w, height: 58)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.spring)
+                    .accessibilityLabel("Crear")
+                    item(.avances, "chart.bar", "Avances")
+                    profileItem(w)
+                }
+                .padding(.horizontal, 4)
             }
-            .frame(maxWidth: .infinity)
-            Button { router.createOpen = true } label: {
-                LockedInLogo(size: 40)
-                    .frame(width: 58, height: 58)
-                    .background(C.accent, in: Circle())
-                    .overlay(Circle().stroke(C.bg, lineWidth: 4))
-            }
-            .offset(y: -18)
-            .accessibilityLabel("Crear")
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                item(.avances, "chart.bar", "Avances")
-                Spacer(minLength: 0)
-                profileItem
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity)
+            .frame(width: geo.size.width, height: 64)
         }
-        .padding(.horizontal, 10)
-        .frame(height: 60)
-        .background(Color(hex: 0x141414), in: Capsule())
-        .overlay(Capsule().stroke(C.line))
-        .padding(.horizontal, 12)
+        .frame(height: 64)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(Color.white.opacity(0.75), in: Capsule())
+        .overlay(Capsule().stroke(Color.white, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
+        .padding(.horizontal, 16)
         .padding(.bottom, 6)
+        .onChange(of: router.tab) { _ in
+            withAnimation(.easeOut(duration: 0.14)) { stretch = 1.28 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.45)) { stretch = 1 }
+            }
+        }
     }
 
     private func item(_ tab: Tab, _ symbol: String, _ label: String) -> some View {
         let on = router.tab == tab
         return Button { router.select(tab) } label: {
-            Image(systemName: symbol).font(.system(size: 19, weight: on ? .semibold : .regular))
-                .foregroundStyle(on ? C.accentText : C.muted)
-                .frame(width: 56, height: 44)
-                .background(on ? C.accentDeep : .clear, in: Capsule())
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.system(size: 21, weight: on ? .semibold : .regular))
+                    .popOnChange(on, peak: 1.2, enabled: on)
+                Text(label).font(.system(size: 10, weight: on ? .bold : .medium))
+            }
+            .foregroundStyle(on ? C.accent : C.text)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.2), value: on)
         }
+        .buttonStyle(.spring)
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private var profileItem: some View {
+    private func profileItem(_ w: CGFloat) -> some View {
         let on = router.tab == .perfil
         return Button { router.select(.perfil) } label: {
-            Avatar(name: session.profile?.nombre ?? "", url: session.profile?.photoURL ?? "", size: 22)
-                .overlay(Circle().stroke(on ? C.accentText : .clear, lineWidth: 2).padding(-2))
-                .frame(width: 56, height: 44)
-                .background(on ? C.accentDeep : .clear, in: Capsule())
+            VStack(spacing: 2) {
+                Avatar(name: session.profile?.nombre ?? "", url: session.profile?.photoURL ?? "", size: 24,
+                       colorIndex: session.profile?.avatarColor ?? 0, spin: false)
+                    .padding(2)
+                    .overlay(Circle().stroke(on ? C.accent : .clear, lineWidth: 1.5))
+                    .popOnChange(on, peak: 1.2, enabled: on)
+                Text("Perfil").font(.system(size: 10, weight: on ? .bold : .medium)).foregroundStyle(on ? C.accent : C.text)
+            }
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.spring)
         .accessibilityLabel("Perfil")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -196,10 +232,11 @@ struct MainShell: View {
                 stack(.perfil) { ProfileScreen() }
             }
             if router.isAtRoot {
-                FloatingDock()
-                    .background(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .center).ignoresSafeArea())
+                GlassTabBar()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.springy, value: router.isAtRoot)
         .environmentObject(router)
         .sheet(isPresented: $router.createOpen) { CreateMenuSheet().environmentObject(router).presentationDetents([.height(380)]) }
         .fullScreenCover(item: $router.publish) { request in

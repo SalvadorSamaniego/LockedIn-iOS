@@ -1,7 +1,8 @@
 # Locked In — iOS (Swift + SwiftUI)
 
-Port nativo de la app Expo (rama `feature-perfiles-publicos`) con el **diseño nuevo** aprobado en el canvas
-(perfil con rueda de ejes, dock flotante redondeado, tarjetas de logro con reacciones propias).
+Port nativo de la app Expo (rama `feature-perfiles-publicos`) con el **diseño Material 3 Expressive** aprobado
+en el canvas: tema claro verde, formas expresivas que giran, barra de vidrio con Crear al centro y animaciones
+con resorte. Es el mismo diseño que la versión Android.
 Los datos viven en **Appwrite Cloud** (proyecto "Locked-In"), los mismos que usa la versión Android:
 cuentas, tablas, fotos (bucket `fotos`) y tiempo real.
 
@@ -32,6 +33,17 @@ cuentas, tablas, fotos (bucket `fotos`) y tiempo real.
 No hay llaves que configurar: el endpoint y el ID del proyecto de Appwrite están en
 `DB/Appwrite/AppwriteClient.swift` (son públicos; la seguridad la dan los permisos de cada tabla).
 La app iOS ya está registrada en Appwrite con el bundle `com.lockedin.app`.
+
+## Generar la IPA sin Mac (GitHub Actions)
+
+El repo trae `.github/workflows/ipa.yml`, que compila la app en una Mac de GitHub:
+
+1. En GitHub, abre la pestaña **Actions** → **Generar IPA** → **Run workflow**.
+2. Espera a que termine (unos 10 minutos) y descarga **LockedIn-ipa** en la sección *Artifacts*.
+3. La IPA sale **sin firmar**. Para instalarla en un iPhone, cada persona usa
+   [Sideloadly](https://sideloadly.io) en su computadora con su Apple ID: conecta el iPhone, arrastra la IPA y
+   dale *Start*. Con un Apple ID gratis la app dura 7 días; después se vuelve a instalar igual.
+4. Con la cuenta de Apple Developer de pago se puede cambiar a TestFlight (sin el límite de 7 días).
 
 ## Arquitectura (la misma de Avante)
 

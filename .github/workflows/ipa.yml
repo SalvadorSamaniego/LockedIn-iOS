@@ -1,0 +1,52 @@
+# Genera la IPA de Locked In en una Mac de GitHub (sin firmar).
+# Cómo usarlo: pestaña Actions del repo → "Generar IPA" → Run workflow.
+# Al terminar, la IPA queda en "Artifacts" dentro de la corrida, lista para instalar con Sideloadly.
+name: Generar IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Elegir Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app || sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Generar el proyecto con XcodeGen
+        run: |
+          brew install xcodegen
+          xcodegen
+
+      - name: Compilar (sin firma)
+        run: |
+          xcodebuild \
+            -project LockedIn.xcodeproj \
+            -target LockedIn \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Empaquetar la IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/LockedIn.app Payload/
+          zip -qry LockedIn.ipa Payload
+          ls -lh LockedIn.ipa
+
+      - name: Subir la IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LockedIn-ipa
+          path: LockedIn.ipa
+          retention-days: 14

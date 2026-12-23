@@ -10,7 +10,7 @@ struct ExploreScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Explorar").font(.display(22)).foregroundStyle(C.text)
+            Text("Explorar").font(.display(28)).foregroundStyle(C.text)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10)
             Group {
                 switch router.explore {
@@ -110,7 +110,7 @@ private struct PeopleTab: View {
                     Button { router.user(p.uid) } label: {
                         HStack(spacing: 12) {
                             Text("\(index + 1)").font(.system(size: 14, weight: .bold)).foregroundStyle(index < 3 ? C.accentText : C.faint).frame(width: 24)
-                            Avatar(name: p.nombre, url: p.photoURL, size: 44)
+                            Avatar(name: p.nombre, url: p.photoURL, size: 44, colorIndex: p.avatarColor, reverse: index % 2 == 1)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.nombre).font(.system(size: 14, weight: .bold)).foregroundStyle(C.text).lineLimit(1)
                                 Text("\(levelFor(p.puntos).name) · \(formatCount(p.puntos)) pts · \(effectiveStreak(p)) días")
@@ -118,15 +118,13 @@ private struct PeopleTab: View {
                             }
                             Spacer(minLength: 0)
                             if !me {
-                                Button { vm.follow(p.uid) } label: {
-                                    if vm.busyUid == p.uid { ProgressView() } else { Text(following ? "Siguiendo" : "Seguir") }
-                                }
-                                .buttonStyle(.pill(following ? .secondary : .primary, height: 34, full: false))
+                                FollowPill(following: following) { if vm.busyUid != p.uid { vm.follow(p.uid) } }
                             }
                         }
                         .padding(.vertical, 8)
                     }
                     .buttonStyle(.plain)
+                    .springIn(min(index, 8))
                 }
             }
             .padding(16).padding(.bottom, 100)

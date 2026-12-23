@@ -13,20 +13,21 @@ struct PillButtonStyle: ButtonStyle {
         let (bg, fg): (Color, Color) = {
             switch kind {
             case .primary: return (C.accent, .white)
-            case .secondary: return (C.surface2, C.text)
+            case .secondary: return (C.accentDeep, C.onSecondaryContainer)
             case .outline: return (.clear, C.text)
             case .danger: return (C.dangerFill, .white)
             case .ghost: return (.clear, C.accentText)
             }
         }()
         return configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: 15, weight: .bold))
             .foregroundStyle(fg)
             .padding(.horizontal, 20)
             .frame(maxWidth: full ? .infinity : nil, minHeight: height)
             .background(bg, in: Capsule())
             .overlay(Capsule().stroke(kind == .outline ? C.line : .clear, lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.5), value: configuration.isPressed)
             .contentShape(Capsule())
     }
 }
@@ -48,19 +49,28 @@ struct Chip: View {
 
     var body: some View {
         Button(action: action) {
+            // Elegida: verde claro con palomita que entra girando; sin elegir: contorno y su ícono.
             HStack(spacing: 6) {
-                if let symbol {
+                if selected {
+                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(C.onSecondaryContainer)
+                        .transition(.scale(scale: 0.3).combined(with: .opacity))
+                } else if let symbol {
                     Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(selected ? .black : (symbolColor ?? C.text))
+                        .foregroundStyle(symbolColor ?? C.text)
+                        .transition(.scale(scale: 0.3).combined(with: .opacity))
                 }
                 Text(label).font(.system(size: 13, weight: .semibold)).lineLimit(1)
             }
-            .foregroundStyle(selected ? .black : C.text)
+            .foregroundStyle(selected ? C.onSecondaryContainer : C.text)
             .padding(.horizontal, 14)
             .frame(maxWidth: expand ? .infinity : nil, minHeight: 36)
-            .background(selected ? Color.white : C.surface2, in: Capsule())
+            .background(selected ? C.accentDeep : .clear, in: Capsule())
+            .overlay(Capsule().stroke(selected ? .clear : C.line, lineWidth: 1))
+            .animation(.springy, value: selected)
+            .popOnChange(selected, peak: 1.08, enabled: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.spring)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -69,7 +79,7 @@ struct Chip: View {
 
 struct LockedInLogo: View {
     var size: CGFloat = 32
-    var color: Color = .white
+    var color: Color = C.accent
 
     var body: some View {
         Canvas { ctx, canvas in
@@ -94,7 +104,14 @@ struct LockedInLogo: View {
 
 // MARK: - Avatar
 
-private let avatarColors: [UInt32] = [0x3A4520, 0x2B3A5A, 0x4A3A22, 0x3B2A40, 0x223F3A, 0x4A2A2A]
+/// Colores de avatar que la persona puede elegir en Editar perfil (mismo orden que Android y Appwrite).
+let avatarPalette: [UInt32] = [0x2C6A27, 0x2B7A6F, 0x3F5FA8, 0x7B4FA0, 0xA0692E]
+
+/// Color del avatar: el elegido (1 a 5) o uno estable por nombre si no eligió.
+func avatarColor(_ name: String, chosen: Int = 0) -> Color {
+    if (1...avatarPalette.count).contains(chosen) { return Color(hex: avatarPalette[chosen - 1]) }
+    return Color(hex: avatarPalette[name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % avatarPalette.count])
+}
 
 func initials(_ name: String) -> String {
     let parts = name.split(separator: " ").filter { !$0.isEmpty }
@@ -103,19 +120,32 @@ func initials(_ name: String) -> String {
     return (String(first) + second).uppercased()
 }
 
+/// Avatar: foto redonda, o las iniciales sobre una forma expresiva que gira lento.
 struct Avatar: View {
     let name: String
     var url: String = ""
     var size: CGFloat = 40
+    /// Color elegido en Editar perfil (0 = automático por nombre).
+    var colorIndex: Int = 0
+    var spin = true
+    var reverse = false
 
     var body: some View {
-        let tint = avatarColors[name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % avatarColors.count]
+        let tint = avatarColor(name, chosen: colorIndex)
         ZStack {
-            Circle().fill(Color(hex: tint))
-            Text(initials(name)).font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(.white)
             if let link = URL(string: url), !url.isEmpty {
+                Circle().fill(tint)
                 AsyncImage(url: link) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
                     .clipShape(Circle())
+            } else {
+                Group {
+                    if spin {
+                        ExpressiveShape(.cookie).fill(tint).slowSpin(14 + Double(name.count % 5) * 2, reverse: reverse)
+                    } else {
+                        ExpressiveShape(.cookie).fill(tint)
+                    }
+                }
+                Text(initials(name)).font(.system(size: size * 0.36, weight: .heavy)).foregroundStyle(.white)
             }
         }
         .frame(width: size, height: size)
@@ -150,7 +180,7 @@ struct AxisRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Color(hex: 0x2A2A2A), lineWidth: 3)
+            Circle().stroke(C.surface2, lineWidth: 3)
             Circle().trim(from: 0, to: CGFloat(percent) / 100)
                 .stroke(axis.color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
@@ -168,6 +198,7 @@ struct AxisWheel: View {
     let percents: [Axis: Int]
     var size: CGFloat = 168
     var avatarSize: CGFloat = 104
+    var colorIndex: Int = 0
 
     var body: some View {
         ZStack {
@@ -182,7 +213,7 @@ struct AxisWheel: View {
             }
             .rotationEffect(.degrees(-90))
             .padding(6)
-            Avatar(name: name, url: url, size: avatarSize)
+            Avatar(name: name, url: url, size: avatarSize, colorIndex: colorIndex)
         }
         .frame(width: size, height: size)
         .accessibilityElement()
@@ -197,8 +228,8 @@ struct AxisTag: View {
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(axis.color)
             .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(C.surface2, in: Capsule())
+            .frame(height: 28)
+            .background(axis.container, in: Capsule())
     }
 }
 
@@ -214,25 +245,48 @@ struct FieldBox: View {
     var limit: Int?
     var keyboard: UIKeyboardType = .default
 
+    @FocusState private var focused: Bool
+    @State private var shown = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if !label.isEmpty { Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(C.muted) }
-            Group {
+            if !label.isEmpty {
+                Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(focused ? C.accent : C.muted)
+            }
+            HStack(alignment: multiline ? .top : .center, spacing: 0) {
+                Group {
+                    if secure && !shown {
+                        SecureField(placeholder, text: $text)
+                    } else if multiline {
+                        TextField(placeholder, text: $text, axis: .vertical).lineLimit(3...8)
+                    } else {
+                        TextField(placeholder, text: $text).keyboardType(keyboard)
+                            .textInputAutocapitalization(keyboard == .emailAddress || secure ? .never : .sentences)
+                            .autocorrectionDisabled(secure)
+                    }
+                }
+                .focused($focused)
+                .font(.system(size: 15))
+                .foregroundStyle(C.text)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, minHeight: minHeight, alignment: multiline ? .topLeading : .leading)
                 if secure {
-                    SecureField(placeholder, text: $text)
-                } else if multiline {
-                    TextField(placeholder, text: $text, axis: .vertical).lineLimit(3...8)
-                } else {
-                    TextField(placeholder, text: $text).keyboardType(keyboard).textInputAutocapitalization(keyboard == .emailAddress ? .never : .sentences)
+                    // Ojo para mostrar u ocultar la contraseña; el ícono rebota al cambiar.
+                    Button { shown.toggle() } label: {
+                        Image(systemName: shown ? "eye" : "eye.slash")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(shown ? C.accent : C.muted)
+                            .frame(width: 44, height: 44)
+                            .popOnChange(shown, peak: 1.25)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(shown ? "Ocultar contraseña" : "Mostrar contraseña")
                 }
             }
-            .font(.system(size: 15))
-            .foregroundStyle(C.text)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(minHeight: minHeight, alignment: multiline ? .topLeading : .leading)
-            .background(C.surface2, in: RoundedRectangle(cornerRadius: R.input, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: R.input, style: .continuous).stroke(C.line))
+            .background(focused ? Color.white : C.surface, in: RoundedRectangle(cornerRadius: R.input, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: R.input, style: .continuous).stroke(focused ? C.accent : C.line, lineWidth: focused ? 2 : 1))
+            .animation(.easeOut(duration: 0.2), value: focused)
             .onChange(of: text) { value in
                 if let limit, value.count > limit { text = String(value.prefix(limit)) }
             }
@@ -278,9 +332,9 @@ struct UnderlineTabs<T: Hashable>: View {
                     VStack(spacing: 0) {
                         Text(title(option))
                             .font(.system(size: 14, weight: on ? .bold : .medium))
-                            .foregroundStyle(on ? C.text : C.faint)
+                            .foregroundStyle(on ? C.accentText : C.muted)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                        Rectangle().fill(on ? C.text : .clear).frame(height: 1.5)
+                        UnevenRoundedRectangleCompat().fill(on ? C.accent : .clear).frame(height: 3).padding(.horizontal, 18)
                     }
                 }
                 .buttonStyle(.plain)
@@ -381,11 +435,14 @@ struct CheckCircle: View {
             if on {
                 Circle().fill(C.accent)
                 Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(.white)
+                    .transition(.scale(scale: 0.2))
             } else {
-                Circle().stroke(Color(hex: 0x4A4A4A), lineWidth: 1.5)
+                Circle().stroke(C.checkOff, lineWidth: 1.5)
             }
         }
         .frame(width: size, height: size)
+        .animation(.springy, value: on)
+        .popOnChange(on, peak: 1.2, enabled: on)
     }
 }
 
@@ -397,11 +454,11 @@ struct FloatingAddButton: View {
         Button(action: action) {
             Label(label, systemImage: "plus")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.black)
+                .foregroundStyle(C.onPrimaryContainer)
                 .padding(.horizontal, 18)
-                .frame(height: 48)
-                .background(Color.white, in: Capsule())
-                .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
+                .frame(height: 52)
+                .background(C.primaryContainer, in: Capsule())
+                .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
         }
         .padding(.trailing, 16)
         .padding(.bottom, 96)
@@ -429,6 +486,53 @@ struct SheetHeader: View {
                 .accessibilityLabel("Cerrar")
             }
         }
+    }
+}
+
+/// Indicador de pestaña con las esquinas de arriba redondeadas (iOS 16 no tiene UnevenRoundedRectangle).
+struct UnevenRoundedRectangleCompat: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: rect, cornerRadius: rect.height, style: .continuous)
+    }
+}
+
+/// Botón de regresar: círculo verde claro con flecha (Material 3 Expressive).
+struct BackCircle: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(C.onSecondaryContainer)
+                .frame(width: 44, height: 44).background(C.accentDeep, in: Circle())
+        }
+        .buttonStyle(.spring)
+        .accessibilityLabel("Volver")
+    }
+}
+
+/// Seguir / Siguiendo: "Seguir" en verde claro; "Siguiendo" con contorno y palomita. Rebota al tocarlo.
+struct FollowPill: View {
+    let following: Bool
+    var height: CGFloat = 34
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if following {
+                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
+                        .transition(.scale(scale: 0.2).combined(with: .opacity))
+                }
+                Text(following ? "Siguiendo" : "Seguir").font(.system(size: 13, weight: .bold)).lineLimit(1)
+            }
+            .foregroundStyle(following ? C.text : C.onSecondaryContainer)
+            .padding(.horizontal, 14)
+            .frame(height: height)
+            .background(following ? Color.clear : C.accentDeep, in: Capsule())
+            .overlay(Capsule().stroke(following ? C.faint : .clear, lineWidth: 1))
+            .animation(.springy, value: following)
+            .popOnChange(following, peak: 1.1)
+        }
+        .buttonStyle(.spring)
+        .accessibilityAddTraits(following ? .isSelected : [])
     }
 }
 

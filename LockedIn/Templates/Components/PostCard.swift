@@ -7,7 +7,7 @@ struct PostArtwork: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            Color(hex: 0x0B0D0A)
+            axis.container
             Canvas { ctx, size in
                 let sx = size.width / 400, sy = size.height / 220
                 var hill = Path()
@@ -33,7 +33,7 @@ struct PostArtwork: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 if !stat.isEmpty {
-                    Text(stat).font(.display(46)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(stat).font(.display(46)).foregroundStyle(axis.color).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 Text("Logro · \(axis.label)").font(.system(size: 11, weight: .bold)).tracking(1.3).textCase(.uppercase).foregroundStyle(axis.color)
             }
@@ -55,16 +55,19 @@ struct ReactionButton: View {
 
     var body: some View {
         Button(action: action) {
+            // Sin fondo; al dar apoyo el corazón se pone rojo y rebota.
             HStack(spacing: 6) {
-                Image(systemName: on ? symbol + ".fill" : symbol).font(.system(size: 16, weight: .semibold))
+                Image(systemName: on ? symbol + ".fill" : symbol).font(.system(size: 19, weight: .semibold))
+                    .popOnChange(on, peak: 1.4, enabled: on)
                 Text("\(count)").font(.system(size: 13, weight: .bold))
             }
             .foregroundStyle(on ? C.like : C.text)
-            .padding(.horizontal, 14)
-            .frame(height: 38)
-            .background(on ? C.like.opacity(0.14) : C.surface2, in: Capsule())
+            .padding(.horizontal, 10)
+            .frame(height: 40)
+            .contentShape(Capsule())
+            .animation(.easeOut(duration: 0.2), value: on)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.spring)
         .accessibilityLabel("\(label): \(count)")
     }
 }
@@ -102,12 +105,7 @@ struct PostCard: View {
                 .buttonStyle(.plain)
                 Spacer(minLength: 4)
                 if !isMine {
-                    Button(isFollowing ? "Siguiendo" : "Seguir", action: onFollow)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(isFollowing ? C.muted : C.accentText)
-                        .padding(.horizontal, 12).frame(height: 30)
-                        .overlay(Capsule().stroke(isFollowing ? C.line : C.accent))
-                        .buttonStyle(.plain)
+                    FollowPill(following: isFollowing, height: 32, action: onFollow)
                 }
                 if let onMore {
                     Button(action: onMore) {
@@ -121,7 +119,7 @@ struct PostCard: View {
 
             if let url = URL(string: post.imageUrl), !post.imageUrl.isEmpty {
                 ZStack(alignment: .bottomLeading) {
-                    AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color(hex: 0x101512) }
+                    AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { C.surface2 }
                         .frame(height: 260).frame(maxWidth: .infinity).clipped()
                     if !post.stat.isEmpty {
                         Text(post.stat).font(.display(40)).foregroundStyle(.white).shadow(radius: 8).padding(16)
@@ -137,15 +135,15 @@ struct PostCard: View {
                 ReactionButton(symbol: "bubble.left", label: "Comentarios", count: post.comments) { router.push(.post(post.id)) }
                 ShareLink(item: "\(post.user) en Locked In (\(post.eje)): \(post.text)") {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(C.text)
-                        .frame(width: 38, height: 38).background(C.surface2, in: Circle())
+                        .frame(width: 40, height: 40)
                 }
                 .accessibilityLabel("Compartir")
                 Spacer()
                 Button { router.publicar(eje: post.eje, reto: true) } label: {
-                    Label("Retar", systemImage: "bolt.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 16).frame(height: 38).background(C.accent, in: Capsule())
+                    Label("Retar", systemImage: "bolt.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(C.onSecondaryContainer)
+                        .padding(.horizontal, 16).frame(height: 38).background(C.accentDeep, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.spring)
             }
         }
         .padding(12)

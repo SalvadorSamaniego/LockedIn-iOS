@@ -164,6 +164,8 @@ final class ProfileHandler: ObservableObject {
     @Published var nombre = ""
     @Published var bio = ""
     @Published var proposito = ""
+    /// 0 = automático; 1 a 5 = color elegido (ver avatarPalette).
+    @Published var avatarColor = 0
 
     var activity: [Int: Int] { postDays.merging(axisDays, uniquingKeysWith: +) }
 
@@ -227,6 +229,7 @@ final class ProfileHandler: ObservableObject {
         nombre = s.profile?.nombre.isEmpty == false ? s.profile!.nombre : (s.user?.displayName ?? "")
         bio = s.profile?.bio ?? ""
         proposito = s.profile?.proposito ?? ""
+        avatarColor = s.profile?.avatarColor ?? 0
         editing = true
     }
 
@@ -237,8 +240,9 @@ final class ProfileHandler: ObservableObject {
         saving = true
         Task {
             do {
-                try await Users.updateProfileInfo(uid: uid, nombre: nombre, bio: bio, proposito: proposito)
+                try await Users.updateProfileInfo(uid: uid, nombre: nombre, bio: bio, proposito: proposito, avatarColor: avatarColor)
                 editing = false
+                Alerts.toast("Perfil actualizado")
             } catch {
                 Alerts.show("No se pudo guardar", error.localizedDescription)
             }

@@ -43,13 +43,13 @@ enum Specs {
         [
             "nombre", "email", "bio", "proposito", "photoURL", "racha", "rachaMax", "puntos", "ultimoDiaActivo",
             "comodinSemana", "retoDelDia", "pausaMes", "ejesFoco", "comunidades", "bienvenidaCompletada",
-            "enfoqueSesiones", "enfoqueMinutos", "ejes", "recordatorio", "pausa", "autoevaluacion", "habitos", "habitosHoy",
+            "enfoqueSesiones", "enfoqueMinutos", "ejes", "recordatorio", "pausa", "autoevaluacion", "habitos", "habitosHoy", "avatarColor",
         ],
         json: ["ejes", "recordatorio", "pausa", "autoevaluacion", "habitos", "habitosHoy"]
     )
     static let profiles = TableSpec(
         "profiles",
-        ["nombre", "bio", "proposito", "photoURL", "racha", "rachaMax", "puntos", "ultimoDiaActivo", "comodinSemana", "comunidades", "ejes"],
+        ["nombre", "bio", "proposito", "photoURL", "racha", "rachaMax", "puntos", "ultimoDiaActivo", "comodinSemana", "comunidades", "ejes", "avatarColor"],
         json: ["ejes"]
     )
     static let axisEntries = TableSpec("axisEntries", ["userId", "eje", "descripcion", "incremento", "docId"])

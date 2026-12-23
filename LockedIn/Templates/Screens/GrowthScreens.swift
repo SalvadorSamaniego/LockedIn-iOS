@@ -175,7 +175,7 @@ struct WeeklySummaryScreen: View {
             }
             .padding(16)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(C.bg.ignoresSafeArea())
         .onAppear { vm.start(uid: session.uid) }
         .onChange(of: vm.loaded) { if $0 { vm.markSummarySeen() } }
         .sheet(isPresented: $sharing) {

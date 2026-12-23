@@ -38,6 +38,8 @@ struct UserProfile: StreakFields, Equatable {
     var habitos: [String: [Habit]] = [:]
     /// Qué hábitos palomeó y en qué día; si no es hoy, todo cuenta como pendiente.
     var habitosHoy = HabitDay(fecha: "", hechos: [:])
+    /// Color del avatar elegido en Editar perfil: 1 a 5, o 0 = automático.
+    var avatarColor: Int = 0
 
     func habits(_ axis: Axis) -> [Habit] { habitos[axis.key] ?? [] }
 
@@ -137,6 +139,7 @@ struct PublicProfile: StreakFields, Identifiable {
     let photoURL: String
     let comunidades: [String]
     let comodinSemana: String
+    var avatarColor: Int = 0
 
     func pct(_ axis: Axis) -> Int { ejes[axis.key] ?? 0 }
 }
@@ -176,7 +179,8 @@ func mapUserProfile(_ d: Fields) -> UserProfile {
         enfoque: FocusStats(sesiones: d.map("enfoque").int("sesiones"), minutos: d.map("enfoque").int("minutos")),
         createdAt: d.date("createdAt"),
         habitos: mapHabits(d),
-        habitosHoy: mapHabitDay(d)
+        habitosHoy: mapHabitDay(d),
+        avatarColor: d.int("avatarColor")
     )
 }
 
@@ -185,7 +189,7 @@ func mapPublicProfile(_ uid: String, _ d: Fields) -> PublicProfile {
         uid: uid, nombre: d.str("nombre"), racha: d.int("racha"), rachaMax: d.int("rachaMax"),
         ultimoDiaActivo: d.str("ultimoDiaActivo"), puntos: d.int("puntos"), ejes: mapAxes(d), bio: d.str("bio"),
         proposito: d.str("proposito"), photoURL: d.str("photoURL"), comunidades: d.strings("comunidades"),
-        comodinSemana: d.str("comodinSemana")
+        comodinSemana: d.str("comodinSemana"), avatarColor: d.int("avatarColor")
     )
 }
 
@@ -203,6 +207,7 @@ func publicProfileData(_ p: UserProfile) -> Fields {
         "photoURL": p.photoURL,
         "comunidades": p.comunidades,
         "comodinSemana": p.comodinSemana,
+        "avatarColor": p.avatarColor,
     ]
 }
 
@@ -297,8 +302,9 @@ enum Users {
         return out
     }
 
-    static func updateProfileInfo(uid: String, nombre: String?, bio: String?, proposito: String?) async throws {
+    static func updateProfileInfo(uid: String, nombre: String?, bio: String?, proposito: String?, avatarColor: Int? = nil) async throws {
         var clean: Fields = [:]
+        if let avatarColor { clean["avatarColor"] = min(max(avatarColor, 0), 5) }
         if let nombre { clean["nombre"] = String(nombre.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }
         if let bio { clean["bio"] = String(bio.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160)) }
         if let proposito { clean["proposito"] = String(proposito.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)) }

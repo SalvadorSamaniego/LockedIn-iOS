@@ -9,13 +9,13 @@ struct ShareCardFrame<Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(hex: 0x0D1009))
+            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(C.accentDeep)
             Circle().stroke(glow.opacity(0.45)).frame(width: 160).offset(x: 170, y: -30)
             Circle().stroke(glow.opacity(0.22)).frame(width: 260).offset(x: 120, y: -80)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     LockedInLogo(size: 28)
-                    Text("LOCKED IN").font(.system(size: 12, weight: .heavy)).tracking(3).foregroundStyle(.white)
+                    Text("LOCKED IN").font(.system(size: 12, weight: .heavy)).tracking(3).foregroundStyle(C.text)
                 }
                 Spacer(minLength: 12)
                 content()
@@ -29,7 +29,7 @@ struct ShareCardFrame<Content: View>: View {
         }
         .frame(width: 300, height: 375)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color(hex: 0x2F3820)))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(C.line))
     }
 }
 
@@ -60,7 +60,7 @@ struct ShareCardScreen<Card: View>: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
-        .background(Color.black.ignoresSafeArea())
+        .background(C.bg.ignoresSafeArea())
     }
 
     @MainActor
@@ -113,12 +113,12 @@ struct StreakShareCard: View {
                         Image(systemName: "flame.fill").font(.system(size: 30)).foregroundStyle(C.flame)
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("\(racha)").font(.display(64)).foregroundStyle(.white).minimumScaleFactor(0.5).lineLimit(1)
+                        Text("\(racha)").font(.display(64)).foregroundStyle(C.text).minimumScaleFactor(0.5).lineLimit(1)
                         Text(racha == 1 ? "día de racha" : "días de racha").font(.system(size: 15, weight: .bold)).foregroundStyle(C.flame)
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(name).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                    Text(name).font(.system(size: 17, weight: .bold)).foregroundStyle(C.text)
                     Text("Nivel \(level)" + (best.map { " · Fuerte en \($0.label)" } ?? ""))
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(C.accentText)
                     AxisLegend(percents: percents)
@@ -150,10 +150,10 @@ struct WeeklyShareCard: View {
         ShareCardFrame {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Mi semana · \(summary.range)").eyebrow()
-                Text("\(summary.total)").font(.display(64)).foregroundStyle(.white)
+                Text("\(summary.total)").font(.display(64)).foregroundStyle(C.text)
                 Text("actividades en \(summary.activeDays) de 7 días").font(.system(size: 15, weight: .bold)).foregroundStyle(C.accentText)
                 if let star = summary.star {
-                    Text("Área estrella: \(star.label)").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).padding(.top, 8)
+                    Text("Área estrella: \(star.label)").font(.system(size: 15, weight: .bold)).foregroundStyle(C.text).padding(.top, 8)
                 }
                 Text(summary.comparison).font(.system(size: 12)).foregroundStyle(C.muted).padding(.bottom, 8)
                 AxisBarsMini(perAxis: summary.perAxis)
@@ -495,7 +495,7 @@ struct WeeklySummaryTeaser: View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
                 Image(systemName: "chart.bar.xaxis").font(.system(size: 20)).foregroundStyle(C.accentText)
-                    .frame(width: 44, height: 44).background(Color(hex: 0x2A331A), in: Circle())
+                    .frame(width: 44, height: 44).background(C.accentDeep, in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Tu semana · \(summary.range)").eyebrow()
                     Text("\(summary.total) actividades" + (summary.star.map { " · Estrella: \($0.label)" } ?? ""))
@@ -584,7 +584,7 @@ struct PostGrid: View {
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                    .background(LinearGradient(colors: [post.axis.color.opacity(0.35), Color(hex: 0x0B0D0A)], startPoint: .top, endPoint: .bottom))
+                    .background(LinearGradient(colors: [post.axis.color.opacity(0.8), post.axis.color], startPoint: .top, endPoint: .bottom))
                 }
             }
             .overlay(alignment: .bottomTrailing) {
